@@ -6,8 +6,10 @@ import {
   House,
   LogOut,
   Menu,
+  Moon,
   PanelLeftClose,
   PanelLeftOpen,
+  Sun,
   X,
 } from "lucide-react";
 import { MotionConfig } from "motion/react";
@@ -232,6 +234,11 @@ function AdminConsole({
   const [active, setActive] = useState<NavItem>("overview");
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [isDark, setIsDark] = useState(false);
+
+  useEffect(() => {
+    document.documentElement.classList.toggle("dark", isDark);
+  }, [isDark]);
 
   const [listings, setListings] = useState<AdminListing[]>([]);
   const [loadingListings, setLoadingListings] = useState(true);
@@ -328,22 +335,28 @@ function AdminConsole({
                 setActive(item.id);
                 setMobileMenuOpen(false);
               }}
-              className={`flex items-center rounded-[8px] text-sm font-medium transition ${
+              className={`relative flex items-center rounded-[12px] text-[15px] font-medium transition ${
                 isExpanded
-                  ? "h-9 w-full justify-between px-3"
+                  ? "h-10 w-full justify-between px-3"
                   : "h-10 w-10 justify-center"
               } ${
                 isActive
-                  ? "bg-blue-50 text-blue-600"
+                  ? "bg-blue-50 font-semibold text-ink-900"
                   : "text-ink-700 hover:bg-ground hover:text-ink-900"
               }`}
             >
+              {isActive && isExpanded && (
+                <span
+                  aria-hidden="true"
+                  className="absolute top-1/2 left-0 h-5 w-[3px] -translate-y-1/2 rounded-full bg-marking"
+                />
+              )}
               <span className="flex items-center gap-2.5">
                 <Icon className="h-[18px] w-[18px] shrink-0" strokeWidth={1.75} />
                 {isExpanded && <span>{item.label}</span>}
               </span>
               {isExpanded && item.id === "queue" && pendingCount > 0 && (
-                <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-pending-bg px-1.5 text-xs font-medium text-pending-fg tabular-nums">
+                <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-[6px] bg-pending-bg px-1.5 text-xs font-semibold text-pending-fg tabular-nums">
                   {pendingCount}
                 </span>
               )}
@@ -353,15 +366,27 @@ function AdminConsole({
       </nav>
 
       {isExpanded && (
-        <div className="mt-4 space-y-2">
-          <span className="inline-flex items-center rounded-full bg-pending-bg px-2.5 py-1 text-xs font-medium text-pending-fg">
-            {isLive ? "Live local Supabase" : "Demo data, no real payments"}
+        <div className="mt-4 space-y-2 border-t border-line pt-3">
+          <button
+            type="button"
+            onClick={() => setIsDark((d) => !d)}
+            className="flex h-9 w-full items-center gap-2 rounded-[12px] px-3 text-sm font-medium text-ink-700 hover:bg-ground hover:text-ink-900"
+          >
+            {isDark ? (
+              <Sun className="h-4 w-4" strokeWidth={1.75} />
+            ) : (
+              <Moon className="h-4 w-4" strokeWidth={1.75} />
+            )}
+            {isDark ? "Light mode" : "Dark mode"}
+          </button>
+          <span className="demo-stamp">
+            {isLive ? "LIVE LOCAL" : "DEMO DATA"}
           </span>
           {onSignOut && (
             <button
               type="button"
               onClick={onSignOut}
-              className="flex h-9 w-full items-center gap-2 rounded-[8px] px-3 text-sm font-medium text-ink-700 hover:bg-ground hover:text-ink-900"
+              className="flex h-9 w-full items-center gap-2 rounded-[12px] px-3 text-sm font-medium text-danger-fg hover:bg-danger-bg"
             >
               <LogOut className="h-4 w-4" strokeWidth={1.75} />
               Sign out

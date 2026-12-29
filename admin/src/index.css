@@ -1,39 +1,73 @@
 @import "tailwindcss";
 
+/* Bay Markings Design System — shared with STHAVYA Mobile */
 :root {
-  --blue-700: #16208a;       /* hover, pressed */
-  --blue-600: #1f2bac;       /* logo blue: primary button, links, focus */
-  --blue-50: #eceefb;        /* selected row, active nav */
+  --blue-700: #091330;       /* ink pressed */
+  --blue-600: #0e1c45;       /* ink: primary button fill, navy brand */
+  --blue-50: #e6e9f0;        /* sunken: selected row, active nav, tonal button */
+  --route: #1d5fe0;          /* links, focus ring, interactive counts */
 
-  --ink-900: #10162f;        /* headings, body */
-  --ink-700: #4a5170;        /* secondary text */
-  --ink-500: #646b87;        /* meta text */
+  --ink-900: #0e1c45;        /* primary text */
+  --ink-700: #3e4a70;        /* secondary text */
+  --ink-500: #5f6988;        /* tertiary / meta text */
 
-  --ground: #f4f5f8;         /* page background */
-  --surface: #ffffff;        /* sidebar, panels, tables */
-  --line: #e2e4ec;           /* dividers, panel borders */
-  --control-border: #8a8fa8; /* inputs, checkboxes */
+  --ground: #f1f3f7;         /* cool concrete canvas */
+  --surface: #ffffff;        /* panels, sidebar, tables */
+  --line: #d9dde7;           /* hairline dividers */
+  --control-border: #d9dde7; /* subtle border where needed */
 
-  --marking: #f5b700;        /* bay lines and overtime only; never as text */
+  --marking: #ffc400;        /* kerb yellow: bay line, selection, bay lines */
 
-  --pending-bg: #fff1d6;
-  --pending-fg: #8a4b00;
-  --success-bg: #dff4ea;
-  --success-fg: #0b6b45;
+  --pending-bg: #fff3c2;
+  --pending-fg: #7a5200;
+  --success-bg: #ddf3e9;
+  --success-fg: #0b6a47;
   --danger-bg: #fde8e6;
   --danger-fg: #b42318;
-  --neutral-bg: #eceef3;
-  --neutral-fg: #4a5170;
+  --neutral-bg: #e6e9f0;
+  --neutral-fg: #3e4a70;
   --suspended-bg: #3a2a55;
   --suspended-fg: #ffffff;
 
-  --shadow-float: 0 12px 32px -8px rgba(16, 22, 47, 0.14), 0 4px 12px -4px rgba(16, 22, 47, 0.08);
+  --shadow-float: 0 4px 16px rgba(14, 28, 69, 0.12), 0 1px 2px rgba(14, 28, 69, 0.08);
+}
+
+.dark {
+  --blue-700: #e0ad00;
+  --blue-600: #ffc400;       /* kerb yellow primary action in dark mode */
+  --blue-50: #1b2650;        /* sunken dark */
+  --route: #6fa0ff;
+
+  --ink-900: #f1f4fc;
+  --ink-700: #b4bcd9;
+  --ink-500: #8e98bc;
+
+  --ground: #0b1330;
+  --surface: #131c40;
+  --line: #28335f;
+  --control-border: #28335f;
+
+  --marking: #ffc400;
+
+  --pending-bg: #3a2f00;
+  --pending-fg: #ffd54a;
+  --success-bg: #0f3a2b;
+  --success-fg: #3dd29b;
+  --danger-bg: #451714;
+  --danger-fg: #ff8f85;
+  --neutral-bg: #1b2650;
+  --neutral-fg: #b4bcd9;
+  --suspended-bg: #4a356e;
+  --suspended-fg: #ffffff;
+
+  --shadow-float: 0 8px 24px rgba(0, 0, 0, 0.35), 0 2px 4px rgba(0, 0, 0, 0.2);
 }
 
 @theme {
   --color-blue-700: var(--blue-700);
   --color-blue-600: var(--blue-600);
   --color-blue-50: var(--blue-50);
+  --color-route: var(--route);
 
   --color-ink-900: var(--ink-900);
   --color-ink-700: var(--ink-700);
@@ -57,9 +91,9 @@
   --color-suspended-bg: var(--suspended-bg);
   --color-suspended-fg: var(--suspended-fg);
 
-  --font-heading: "Overpass", "IBM Plex Sans", system-ui, sans-serif;
-  --font-sans: "IBM Plex Sans", system-ui, -apple-system, sans-serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+  --font-heading: "Barlow Semi Condensed", "Hind", system-ui, sans-serif;
+  --font-sans: "Hind", system-ui, -apple-system, sans-serif;
+  --font-mono: "Barlow Semi Condensed", "Hind", ui-monospace, monospace;
 }
 
 @layer base {
@@ -74,8 +108,8 @@
     background-color: var(--ground);
     color: var(--ink-900);
     min-height: 100vh;
-    font-size: 14px;
-    line-height: 20px;
+    font-size: 15px;
+    line-height: 22px;
   }
 
   button,
@@ -92,7 +126,7 @@
   }
 
   :focus-visible {
-    outline: 2px solid var(--blue-600);
+    outline: 2px solid var(--route);
     outline-offset: 2px;
   }
 }
@@ -101,27 +135,55 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Signature Bay Markings indicator */
+.bay-line {
+  width: 24px;
+  height: 3px;
+  border-radius: 999px;
+  background-color: var(--marking);
+}
+
+/* Dashed DEMO stamp matching mobile */
+.demo-stamp {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px dashed var(--ink-500);
+  color: var(--ink-700);
+  font-size: 12px;
+  font-weight: 600;
+  background: transparent;
+}
+
 .plate {
   display: inline-flex;
   align-items: stretch;
   border: 1.5px solid var(--ink-900);
-  border-radius: 4px;
+  border-radius: 6px;
   overflow: hidden;
   background: var(--surface);
   color: var(--ink-900);
-  font: 500 13px/22px var(--font-mono);
+  font: 600 14px/22px var(--font-heading);
+  font-variant-numeric: tabular-nums;
   padding-right: 6px;
 }
 
 .plate i {
-  font: 600 8px/22px var(--font-sans);
+  font: 600 9px/22px var(--font-sans);
   font-style: normal;
-  background: var(--blue-600);
+  background: var(--ink-900);
   color: var(--surface);
-  padding: 0 3px;
+  padding: 0 4px;
   margin-right: 6px;
 }
 
 .shadow-float {
   box-shadow: var(--shadow-float);
+}
+
+/* Dark mode: kerb yellow primary button gets navy text */
+.dark .bg-blue-600 {
+  color: #0e1c45;
 }
