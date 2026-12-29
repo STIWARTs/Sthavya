@@ -11,6 +11,8 @@ import 'package:sthavya_mobile/features/discovery/data/discovery_repository.dart
 import 'package:sthavya_mobile/features/discovery/presentation/discovery_screen.dart';
 import 'package:sthavya_mobile/features/listings/data/listing_draft_repository.dart';
 import 'package:sthavya_mobile/features/listings/presentation/owner_listings_section.dart';
+import 'package:sthavya_mobile/features/owner/data/owner_operations_repository.dart';
+import 'package:sthavya_mobile/features/owner/presentation/owner_bookings_screen.dart';
 import 'package:sthavya_mobile/features/profile/presentation/profile_screen.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -20,6 +22,7 @@ class HomeScreen extends StatefulWidget {
     required this.listingDraftRepository,
     this.discoveryRepository,
     this.bookingRepository,
+    this.ownerOperationsRepository,
     super.key,
   });
 
@@ -28,6 +31,7 @@ class HomeScreen extends StatefulWidget {
   final ListingDraftRepository listingDraftRepository;
   final DiscoveryRepository? discoveryRepository;
   final BookingRepository? bookingRepository;
+  final OwnerOperationsRepository? ownerOperationsRepository;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -167,6 +171,9 @@ class _HomeScreenState extends State<HomeScreen> {
   }) {
     if (!isDriverView) {
       if (_selectedTab == 2) {
+        if (widget.ownerOperationsRepository case final ownerOps?) {
+          return OwnerBookingsScreen(repository: ownerOps);
+        }
         return ListView(
           padding: const EdgeInsets.all(SthavyaSpacing.lg),
           children: [
