@@ -26,3 +26,22 @@ flutter build apk --debug
 ```
 
 The debug APK is written to `mobile/build/app/outputs/flutter-apk/app-debug.apk`.
+
+## Local Supabase backend (M02)
+
+Prerequisites:
+
+- Docker Engine or Docker Desktop with the daemon running
+- Supabase CLI 2.122.1
+
+From the repository root, initialize the local stack and apply migrations plus synthetic seed data:
+
+```bash
+supabase --version
+docker info
+supabase start
+supabase db reset
+supabase test db
+```
+
+The local database uses PostgreSQL 17. The reset command recreates the local database and reloads the `DEMO` seed records; do not use it against production. Stop the local stack when finished with `supabase stop`.
