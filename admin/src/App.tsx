@@ -1,16 +1,17 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   CalendarDays,
   ClipboardCheck,
   Flag,
   House,
+  LogOut,
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
   X,
 } from "lucide-react";
 import { MotionConfig } from "motion/react";
-import { createDemoAdminApi } from "./api";
+import { createDemoAdminApi, createEdgeAdminApi } from "./api";
 import { BookingsPage } from "./components/BookingsPage";
 import { Toast } from "./components/FeedbackStates";
 import { OverviewPage } from "./components/OverviewPage";
@@ -20,6 +21,11 @@ import {
   initialDemoBookings,
   initialDemoReports,
 } from "./data/demoRecords";
+import {
+  isSupabaseConfigured,
+  supabaseClient,
+  supabaseUrl,
+} from "./supabaseClient";
 import type {
   AdminApi,
   AdminListing,
@@ -40,9 +46,189 @@ const primaryNav: Array<{
   { id: "reports", label: "Reports", icon: Flag },
 ];
 
-const defaultApi = createDemoAdminApi();
+const demoFallbackApi = createDemoAdminApi();
 
-export function App({ api = defaultApi }: { api?: AdminApi }) {
+function AdminSignIn({
+  onSignedIn,
+}: {
+  onSignedIn: () => void;
+}) {
+  const [email, setEmail] = useState("admin@sthavya.local");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!supabaseClient) return;
+    setSubmitting(true);
+    setError(null);
+    try {
+      const { error: signInError } =
+        await supabaseClient.auth.signInWithPassword({
+          email: email.trim(),
+          password,
+        });
+      if (signInError) {
+        setError(signInError.message);
+        return;
+      }
+      onSignedIn();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Sign in failed.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-ground p-6 text-ink-900">
+      <div className="w-full max-w-sm rounded-xl border border-line bg-surface p-6">
+        <div className="mb-6 flex items-center gap-2.5">
+          <img
+            src="/Sthavya_Logo_Transparent.png"
+            alt="STHAVYA"
+            className="h-8 w-8 shrink-0 object-contain"
+          />
+          <div>
+            <h1 className="font-heading text-xl font-bold leading-6 text-ink-900">
+              STHAVYA Admin
+            </h1>
+            <p className="text-xs text-ink-500">
+              Sign in with your administrator account
+            </p>
+          </div>
+        </div>
+
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div>
+            <label
+              htmlFor="admin-email"
+              className="mb-1.5 block text-[13px] font-medium text-ink-700"
+            >
+              Email
+            </label>
+            <input
+              id="admin-email"
+              type="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className="h-9 w-full rounded-[8px] border border-control-border bg-surface px-3 text-sm text-ink-900"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="admin-password"
+              className="mb-1.5 block text-[13px] font-medium text-ink-700"
+            >
+              Password
+            </label>
+            <input
+              id="admin-password"
+              type="password"
+              required
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              className="h-9 w-full rounded-[8px] border border-control-border bg-surface px-3 text-sm text-ink-900"
+            />
+          </div>
+
+          {error && (
+            <p role="alert" className="text-xs font-medium text-danger-fg">
+              {error}
+            </p>
+          )}
+
+          <button
+            type="submit"
+            disabled={submitting}
+            className="inline-flex h-9 w-full items-center justify-center rounded-[8px] bg-blue-600 px-4 text-sm font-medium text-surface transition hover:bg-blue-700 disabled:opacity-50"
+          >
+            {submitting ? "Signing in..." : "Sign in"}
+          </button>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+export function App({ api: injectedApi }: { api?: AdminApi }) {
+  const useLiveAuth = !injectedApi && isSupabaseConfigured && supabaseClient !== null;
+  const [authReady, setAuthReady] = useState(!useLiveAuth);
+  const [hasSession, setHasSession] = useState(!useLiveAuth);
+
+  useEffect(() => {
+    if (!useLiveAuth || !supabaseClient) return;
+    let active = true;
+    void supabaseClient.auth.getSession().then(({ data }) => {
+      if (!active) return;
+      setHasSession(data.session !== null);
+      setAuthReady(true);
+    });
+    const {
+      data: { subscription },
+    } = supabaseClient.auth.onAuthStateChange((_event, session) => {
+      if (!active) return;
+      setHasSession(session !== null);
+      setAuthReady(true);
+    });
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
+  }, [useLiveAuth]);
+
+  const api = useMemo<AdminApi>(() => {
+    if (injectedApi) return injectedApi;
+    if (useLiveAuth && supabaseClient) {
+      const client = supabaseClient;
+      return createEdgeAdminApi(supabaseUrl, async () => {
+        const { data } = await client.auth.getSession();
+        return data.session?.access_token ?? null;
+      });
+    }
+    return demoFallbackApi;
+  }, [injectedApi, useLiveAuth]);
+
+  if (useLiveAuth && !authReady) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-ground text-sm text-ink-700">
+        Loading admin console...
+      </div>
+    );
+  }
+
+  if (useLiveAuth && !hasSession) {
+    return <AdminSignIn onSignedIn={() => setHasSession(true)} />;
+  }
+
+  return (
+    <AdminConsole
+      api={api}
+      isLive={useLiveAuth}
+      onSignOut={
+        useLiveAuth && supabaseClient
+          ? async () => {
+              await supabaseClient?.auth.signOut();
+              setHasSession(false);
+            }
+          : undefined
+      }
+    />
+  );
+}
+
+function AdminConsole({
+  api,
+  isLive,
+  onSignOut,
+}: {
+  api: AdminApi;
+  isLive: boolean;
+  onSignOut?: () => void;
+}) {
   const [active, setActive] = useState<NavItem>("overview");
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -167,10 +353,20 @@ export function App({ api = defaultApi }: { api?: AdminApi }) {
       </nav>
 
       {isExpanded && (
-        <div className="mt-4">
+        <div className="mt-4 space-y-2">
           <span className="inline-flex items-center rounded-full bg-pending-bg px-2.5 py-1 text-xs font-medium text-pending-fg">
-            Demo data, no real payments
+            {isLive ? "Live local Supabase" : "Demo data, no real payments"}
           </span>
+          {onSignOut && (
+            <button
+              type="button"
+              onClick={onSignOut}
+              className="flex h-9 w-full items-center gap-2 rounded-[8px] px-3 text-sm font-medium text-ink-700 hover:bg-ground hover:text-ink-900"
+            >
+              <LogOut className="h-4 w-4" strokeWidth={1.75} />
+              Sign out
+            </button>
+          )}
         </div>
       )}
     </>
