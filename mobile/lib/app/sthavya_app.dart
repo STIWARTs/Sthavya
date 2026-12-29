@@ -8,6 +8,7 @@ import 'package:sthavya_mobile/features/auth/presentation/password_update_screen
 import 'package:sthavya_mobile/features/bookings/data/booking_repository.dart';
 import 'package:sthavya_mobile/features/discovery/data/discovery_repository.dart';
 import 'package:sthavya_mobile/features/listings/data/listing_draft_repository.dart';
+import 'package:sthavya_mobile/features/owner/data/owner_operations_repository.dart';
 
 class SthavyaApp extends StatefulWidget {
   const SthavyaApp({
@@ -15,6 +16,7 @@ class SthavyaApp extends StatefulWidget {
     required this.listingDraftRepository,
     this.discoveryRepository,
     this.bookingRepository,
+    this.ownerOperationsRepository,
     this.useSystemFont = false,
     super.key,
   });
@@ -23,6 +25,7 @@ class SthavyaApp extends StatefulWidget {
   final ListingDraftRepository listingDraftRepository;
   final DiscoveryRepository? discoveryRepository;
   final BookingRepository? bookingRepository;
+  final OwnerOperationsRepository? ownerOperationsRepository;
   final bool useSystemFont;
 
   @override
@@ -69,6 +72,7 @@ class _SthavyaAppState extends State<SthavyaApp> {
               listingDraftRepository: widget.listingDraftRepository,
               discoveryRepository: widget.discoveryRepository,
               bookingRepository: widget.bookingRepository,
+              ownerOperationsRepository: widget.ownerOperationsRepository,
             );
           }
           return AuthScreen(viewModel: _viewModel);

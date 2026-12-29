@@ -7,6 +7,7 @@ import 'package:sthavya_mobile/features/auth/data/supabase_auth_repository.dart'
 import 'package:sthavya_mobile/features/bookings/data/supabase_booking_repository.dart';
 import 'package:sthavya_mobile/features/discovery/data/supabase_discovery_repository.dart';
 import 'package:sthavya_mobile/features/listings/data/supabase_listing_draft_repository.dart';
+import 'package:sthavya_mobile/features/owner/data/supabase_owner_operations_repository.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 Future<void> main() async {
@@ -41,6 +42,9 @@ Future<void> main() async {
         Supabase.instance.client,
       ),
       bookingRepository: SupabaseBookingRepository(Supabase.instance.client),
+      ownerOperationsRepository: SupabaseOwnerOperationsRepository(
+        Supabase.instance.client,
+      ),
     ),
   );
 }
