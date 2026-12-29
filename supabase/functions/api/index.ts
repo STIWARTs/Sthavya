@@ -1,0 +1,357 @@
+import {
+  ApiError,
+  parseListingDraftInput,
+} from "./listing_draft_validation.ts";
+
+type BackendErrorBody = {
+  code?: string;
+  message?: string;
+};
+
+type OwnerProfile = {
+  account_type: string;
+};
+
+const corsHeaders = {
+  "Access-Control-Allow-Headers": "authorization, apikey, content-type",
+  "Access-Control-Allow-Methods": "GET, POST, PATCH, OPTIONS",
+  "Access-Control-Allow-Origin": "*",
+};
+
+Deno.serve(handleRequest);
+
+async function handleRequest(request: Request): Promise<Response> {
+  if (request.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: corsHeaders });
+  }
+
+  try {
+    const route = matchRoute(new URL(request.url));
+    const actorId = await requireOwner(request);
+
+    if (route.kind === "collection" && request.method === "GET") {
+      return await listOwnerDrafts(request, actorId);
+    }
+
+    if (route.kind === "collection" && request.method === "POST") {
+      const fields = parseListingDraftInput(await readJson(request));
+      const saved = await saveDraft(actorId, null, fields);
+      return jsonResponse({ data: saved }, 201);
+    }
+
+    if (route.kind === "item" && request.method === "GET") {
+      const draft = await rpc("get_owner_listing_draft", {
+        p_owner_id: actorId,
+        p_listing_id: route.id,
+      });
+      if (draft === null) {
+        throw new ApiError(
+          404,
+          "LISTING_NOT_FOUND",
+          "This listing is not available to your account.",
+        );
+      }
+      return jsonResponse({ data: draft });
+    }
+
+    if (route.kind === "item" && request.method === "PATCH") {
+      const fields = parseListingDraftInput(await readJson(request));
+      const saved = await saveDraft(actorId, route.id, fields);
+      return jsonResponse({ data: saved });
+    }
+
+    throw new ApiError(
+      405,
+      "METHOD_NOT_ALLOWED",
+      "This method is not supported for the listing route.",
+    );
+  } catch (error) {
+    if (error instanceof ApiError) {
+      return jsonResponse(
+        { error: { code: error.code, message: error.message } },
+        error.status,
+      );
+    }
+
+    console.error("Listing API request failed.", error);
+    return jsonResponse(
+      {
+        error: {
+          code: "INTERNAL_ERROR",
+          message: "The request could not be completed.",
+        },
+      },
+      500,
+    );
+  }
+}
+
+type Route = { kind: "collection" } | { kind: "item"; id: string };
+
+function matchRoute(url: URL): Route {
+  const path = url.pathname.replace(/^\/(?:functions\/v1\/)?api(?=\/|$)/, "");
+  const collectionPath = "/v1/owner/listings";
+  if (path === collectionPath) {
+    return { kind: "collection" };
+  }
+
+  const itemMatch = path.match(/^\/v1\/owner\/listings\/([^/]+)$/);
+  if (itemMatch === null) {
+    throw new ApiError(
+      404,
+      "NOT_FOUND",
+      "The requested API route was not found.",
+    );
+  }
+
+  const id = itemMatch[1];
+  if (!isUuid(id)) {
+    throw new ApiError(
+      400,
+      "INVALID_LISTING_ID",
+      "The listing ID must be a UUID.",
+    );
+  }
+  return { kind: "item", id };
+}
+
+async function requireOwner(request: Request): Promise<string> {
+  const authorization = request.headers.get("authorization");
+  const token = authorization?.match(/^Bearer\s+(.+)$/i)?.[1];
+  if (token === undefined) {
+    throw new ApiError(401, "UNAUTHENTICATED", "Sign in to manage listings.");
+  }
+
+  const baseUrl = requiredEnvironment("SUPABASE_URL").replace(/\/+$/, "");
+  const authResponse = await fetch(`${baseUrl}/auth/v1/user`, {
+    headers: {
+      apikey: requiredEnvironment("SUPABASE_ANON_KEY"),
+      authorization: `Bearer ${token}`,
+    },
+  });
+  if (authResponse.status === 401 || authResponse.status === 403) {
+    throw new ApiError(401, "UNAUTHENTICATED", "Your session is not valid.");
+  }
+  if (!authResponse.ok) {
+    console.error("Auth verification failed.", authResponse.status);
+    throw new Error("Auth verification failed.");
+  }
+
+  const user = await authResponse.json() as { id?: unknown };
+  if (typeof user.id !== "string" || !isUuid(user.id)) {
+    throw new ApiError(401, "UNAUTHENTICATED", "Your session is not valid.");
+  }
+
+  const profiles = await backendRequest(
+    `profiles?select=account_type&id=eq.${encodeURIComponent(user.id)}&limit=1`,
+  ) as OwnerProfile[];
+  if (profiles[0]?.account_type !== "OWNER") {
+    throw new ApiError(
+      403,
+      "OWNER_REQUIRED",
+      "Only owner accounts can manage listings.",
+    );
+  }
+  return user.id;
+}
+
+async function listOwnerDrafts(
+  request: Request,
+  ownerId: string,
+): Promise<Response> {
+  const url = new URL(request.url);
+  const limit = parsePaginationValue(url.searchParams.get("limit"), 20, 100);
+  const offset = parsePaginationValue(
+    url.searchParams.get("offset"),
+    0,
+    2_147_483_647,
+  );
+  const rows = await rpc("list_owner_listing_drafts", {
+    p_owner_id: ownerId,
+    p_limit: limit + 1,
+    p_offset: offset,
+  });
+  if (!Array.isArray(rows)) {
+    throw new Error("The listing query returned an invalid response.");
+  }
+
+  const hasMore = rows.length > limit;
+  return jsonResponse({
+    data: rows.slice(0, limit),
+    next_offset: hasMore ? offset + limit : null,
+  });
+}
+
+async function saveDraft(
+  ownerId: string,
+  listingId: string | null,
+  fields: Record<string, unknown>,
+): Promise<unknown> {
+  return await rpc("save_owner_listing_draft", {
+    p_owner_id: ownerId,
+    p_listing_id: listingId,
+    p_fields: fields,
+  });
+}
+
+async function rpc(
+  name: string,
+  body: Record<string, unknown>,
+): Promise<unknown> {
+  return await backendRequest(`rpc/${name}`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+async function backendRequest(
+  path: string,
+  init?: RequestInit,
+): Promise<unknown> {
+  const baseUrl = requiredEnvironment("SUPABASE_URL").replace(/\/+$/, "");
+  const serviceRoleKey = requiredEnvironment("SUPABASE_SERVICE_ROLE_KEY");
+  const headers = new Headers(init?.headers);
+  headers.set("apikey", serviceRoleKey);
+  headers.set("authorization", `Bearer ${serviceRoleKey}`);
+  if (init?.body !== undefined) {
+    headers.set("content-type", "application/json");
+  }
+  const response = await fetch(`${baseUrl}/rest/v1/${path}`, {
+    ...init,
+    headers,
+  });
+
+  const text = await response.text();
+  let payload: unknown;
+  if (text !== "") {
+    try {
+      payload = JSON.parse(text);
+    } catch (error) {
+      console.error("Supabase returned a non-JSON response.", error);
+      throw new Error("Supabase returned an invalid response.");
+    }
+  }
+
+  if (!response.ok) {
+    const backendError = isRecord(payload) ? payload as BackendErrorBody : {};
+    const mapped = mapBackendError(backendError);
+    if (mapped !== null) {
+      throw mapped;
+    }
+    console.error(
+      "Supabase listing request failed.",
+      response.status,
+      backendError,
+    );
+    throw new Error("Supabase listing request failed.");
+  }
+  return payload;
+}
+
+function mapBackendError(error: BackendErrorBody): ApiError | null {
+  switch (error.message ?? error.code) {
+    case "OWNER_ACCOUNT_REQUIRED":
+      return new ApiError(
+        403,
+        "OWNER_REQUIRED",
+        "Only owner accounts can manage listings.",
+      );
+    case "LISTING_NOT_FOUND":
+      return new ApiError(
+        404,
+        "LISTING_NOT_FOUND",
+        "This listing is not available to your account.",
+      );
+    case "LISTING_NOT_EDITABLE":
+      return new ApiError(
+        409,
+        "LISTING_NOT_EDITABLE",
+        "This listing cannot be edited in its current state.",
+      );
+    case "INVALID_LISTING_FIELDS":
+    case "INVALID_LISTING_LOCATION":
+    case "INVALID_LISTING_VEHICLES":
+    case "INVALID_LISTING_HOURS":
+      return new ApiError(
+        422,
+        error.message ?? error.code ?? "INVALID_LISTING",
+        "The listing fields are invalid.",
+      );
+  }
+
+  if (
+    error.code === "23514" || error.code === "22P02" || error.code === "22003"
+  ) {
+    return new ApiError(
+      422,
+      "INVALID_LISTING_FIELDS",
+      "One or more listing values are outside the supported range.",
+    );
+  }
+  return null;
+}
+
+async function readJson(request: Request): Promise<unknown> {
+  try {
+    return await request.json();
+  } catch {
+    throw new ApiError(
+      400,
+      "INVALID_JSON",
+      "The request body must be valid JSON.",
+    );
+  }
+}
+
+function parsePaginationValue(
+  value: string | null,
+  defaultValue: number,
+  maximum: number,
+): number {
+  if (value === null) {
+    return defaultValue;
+  }
+  if (!/^\d+$/.test(value)) {
+    throw new ApiError(
+      400,
+      "INVALID_PAGINATION",
+      "Pagination values must be non-negative integers.",
+    );
+  }
+  const parsed = Number(value);
+  if (!Number.isSafeInteger(parsed) || parsed > maximum) {
+    throw new ApiError(
+      400,
+      "INVALID_PAGINATION",
+      "The pagination value is outside the supported range.",
+    );
+  }
+  return parsed;
+}
+
+function requiredEnvironment(name: string): string {
+  const value = Deno.env.get(name);
+  if (value === undefined || value === "") {
+    throw new Error(`Missing required environment variable: ${name}`);
+  }
+  return value;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isUuid(value: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+    .test(value);
+}
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      ...corsHeaders,
+      "content-type": "application/json; charset=utf-8",
+    },
+  });
+}
