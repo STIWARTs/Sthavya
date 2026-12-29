@@ -3,6 +3,8 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sthavya_mobile/app/theme/sthavya_theme.dart';
 import 'package:sthavya_mobile/app/widgets/sthavya_widgets.dart';
+import 'package:sthavya_mobile/features/bookings/data/booking_repository.dart';
+import 'package:sthavya_mobile/features/bookings/presentation/booking_review_screen.dart';
 import 'package:sthavya_mobile/features/discovery/data/discovery_repository.dart';
 import 'package:sthavya_mobile/features/discovery/domain/discovery_models.dart';
 
@@ -11,10 +13,12 @@ class ListingDetailScreen extends StatefulWidget {
     required this.repository,
     required this.listing,
     required this.query,
+    this.bookingRepository,
     super.key,
   });
 
   final DiscoveryRepository repository;
+  final BookingRepository? bookingRepository;
   final DiscoveryListing listing;
   final DiscoveryQuery query;
 
@@ -245,10 +249,23 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
                     FilledButton(
                       key: const Key('review-booking-cta'),
                       onPressed: () {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text(
-                              'Demo booking confirmation arrives in M11.',
+                        final bookingRepo = widget.bookingRepository;
+                        if (bookingRepo == null) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text(
+                                'Booking repository is not configured.',
+                              ),
+                            ),
+                          );
+                          return;
+                        }
+                        Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => BookingReviewScreen(
+                              repository: bookingRepo,
+                              listing: widget.listing,
+                              query: widget.query,
                             ),
                           ),
                         );

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:skeletonizer/skeletonizer.dart';
 import 'package:sthavya_mobile/app/theme/sthavya_theme.dart';
 import 'package:sthavya_mobile/app/widgets/sthavya_widgets.dart';
+import 'package:sthavya_mobile/features/bookings/data/booking_repository.dart';
 import 'package:sthavya_mobile/features/discovery/data/discovery_repository.dart';
 import 'package:sthavya_mobile/features/discovery/domain/discovery_models.dart';
 import 'package:sthavya_mobile/features/discovery/presentation/discovery_view_model.dart';
@@ -12,6 +13,7 @@ class DiscoveryScreen extends StatefulWidget {
   const DiscoveryScreen({
     required this.fullName,
     required this.repository,
+    this.bookingRepository,
     this.isOwner = false,
     this.onSwitchToOwner,
     this.errorBanner,
@@ -21,6 +23,7 @@ class DiscoveryScreen extends StatefulWidget {
 
   final String fullName;
   final DiscoveryRepository repository;
+  final BookingRepository? bookingRepository;
   final bool isOwner;
   final VoidCallback? onSwitchToOwner;
   final String? errorBanner;
@@ -356,6 +359,7 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
       MaterialPageRoute<void>(
         builder: (_) => ListingDetailScreen(
           repository: widget.repository,
+          bookingRepository: widget.bookingRepository,
           listing: listing,
           query: _viewModel.query,
         ),
