@@ -126,7 +126,7 @@ class MapSession extends ChangeNotifier {
 
   void toggle3d() {
     is3d = !is3d;
-    if (is3d && style == MapStyleChoice.dark) {
+    if (is3d && style != MapStyleChoice.streets) {
       style = MapStyleChoice.streets;
     }
     terrainNote = is3d
@@ -145,9 +145,13 @@ class MapSession extends ChangeNotifier {
       is3d = false;
       cameraTilt = 0;
       cameraToken++;
-      terrainNote = next == MapStyleChoice.dark
-          ? 'Switched to Dark 2D map style.'
-          : 'Switched to Muted (Positron) 2D map style.';
+      terrainNote = switch (next) {
+        MapStyleChoice.dark => 'Switched to Dark 2D map style.',
+        MapStyleChoice.satellite => 'Switched to Satellite imagery.',
+        _ => 'Switched to Muted (Positron) 2D map style.',
+      };
+    } else if (next == MapStyleChoice.satellite) {
+      terrainNote = 'Satellite imagery © Esri.';
     } else if (next == MapStyleChoice.streets) {
       terrainNote = is3d
           ? '3D buildings use OpenStreetMap heights in the Liberty style.'
