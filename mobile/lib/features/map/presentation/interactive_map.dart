@@ -447,6 +447,8 @@ class MapTopRightControls extends StatelessWidget {
               session.setStyle(MapStyleChoice.dark);
             } else if (choice == 'muted') {
               session.setStyle(MapStyleChoice.muted);
+            } else if (choice == 'satellite') {
+              session.setStyle(MapStyleChoice.satellite);
             }
           },
           itemBuilder: (context) => const [
@@ -455,6 +457,7 @@ class MapTopRightControls extends StatelessWidget {
               child: Text('Street View (Default)'),
             ),
             PopupMenuItem(value: '3d_street', child: Text('3D Street View')),
+            PopupMenuItem(value: 'satellite', child: Text('Satellite')),
             PopupMenuItem(value: 'dark', child: Text('Dark (2D)')),
             PopupMenuItem(value: 'muted', child: Text('Muted (Positron)')),
           ],

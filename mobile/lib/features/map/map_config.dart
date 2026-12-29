@@ -17,6 +17,38 @@ abstract final class MapConfig {
     defaultValue: 'https://tiles.openfreemap.org/styles/positron',
   );
 
+  static const satelliteTileUrl = String.fromEnvironment(
+    'MAP_SATELLITE_TILE_URL',
+    defaultValue:
+        'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+  );
+
+  static const String satelliteStyleJson = '''
+{
+  "version": 8,
+  "name": "STHAVYA Satellite",
+  "sources": {
+    "satellite": {
+      "type": "raster",
+      "tiles": [
+        "$satelliteTileUrl"
+      ],
+      "tileSize": 256,
+      "attribution": "Tiles © Esri"
+    }
+  },
+  "layers": [
+    {
+      "id": "satellite-layer",
+      "type": "raster",
+      "source": "satellite",
+      "minzoom": 0,
+      "maxzoom": 19
+    }
+  ]
+}
+''';
+
   static const terrainTileJsonUrl = String.fromEnvironment(
     'MAP_TERRAIN_TILEJSON_URL',
     defaultValue: 'https://tiles.mapterhorn.com/tilejson.json',
@@ -38,10 +70,11 @@ abstract final class MapConfig {
   );
 }
 
-enum MapStyleChoice { streets, dark, muted }
+enum MapStyleChoice { streets, dark, muted, satellite }
 
 String mapStyleUrl(MapStyleChoice choice) => switch (choice) {
   MapStyleChoice.streets => MapConfig.lightStyleUrl,
   MapStyleChoice.dark => MapConfig.darkStyleUrl,
   MapStyleChoice.muted => MapConfig.mutedStyleUrl,
+  MapStyleChoice.satellite => MapConfig.satelliteStyleJson,
 };
