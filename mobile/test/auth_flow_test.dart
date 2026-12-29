@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -260,4 +261,42 @@ class _FakeListingDraftRepository implements ListingDraftRepository {
     String? id,
     required ListingDraftInput input,
   }) => throw UnimplementedError('The auth flow does not save listing drafts.');
+
+  @override
+  Future<ListingPhoto> addPhoto({
+    required String listingId,
+    required Uint8List bytes,
+    required String fileName,
+    required String contentType,
+    required int displayOrder,
+  }) => throw UnimplementedError('The auth flow does not upload photos.');
+
+  @override
+  Future<void> deletePhoto({
+    required String listingId,
+    required String photoId,
+    required String storagePath,
+  }) => throw UnimplementedError('The auth flow does not delete photos.');
+
+  @override
+  Future<ListingDocument> addDocument({
+    required String listingId,
+    required Uint8List bytes,
+    required String fileName,
+    required String contentType,
+    required String documentType,
+  }) => throw UnimplementedError('The auth flow does not upload documents.');
+
+  @override
+  Future<void> deleteDocument({
+    required String listingId,
+    required String documentId,
+    required String storagePath,
+  }) => throw UnimplementedError('The auth flow does not delete documents.');
+
+  @override
+  Future<ListingDraft> submitListing({
+    required String listingId,
+    required bool authorityDeclared,
+  }) => throw UnimplementedError('The auth flow does not submit listings.');
 }

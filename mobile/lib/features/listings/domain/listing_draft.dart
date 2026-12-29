@@ -33,6 +33,83 @@ class ListingOperatingHours {
   };
 }
 
+class ListingPhoto {
+  const ListingPhoto({
+    required this.id,
+    required this.listingId,
+    required this.storagePath,
+    required this.displayOrder,
+  });
+
+  final String id;
+  final String listingId;
+  final String storagePath;
+  final int displayOrder;
+
+  factory ListingPhoto.fromJson(Object? value) {
+    if (value is! Map<String, dynamic>) {
+      throw const FormatException('Listing photo must be an object.');
+    }
+    final id = value['id'];
+    final listingId = value['listing_id'];
+    final storagePath = value['storage_path'];
+    final displayOrder = value['display_order'];
+    if (id is! String ||
+        listingId is! String ||
+        storagePath is! String ||
+        displayOrder is! int) {
+      throw const FormatException('Listing photo is incomplete.');
+    }
+    return ListingPhoto(
+      id: id,
+      listingId: listingId,
+      storagePath: storagePath,
+      displayOrder: displayOrder,
+    );
+  }
+}
+
+class ListingDocument {
+  const ListingDocument({
+    required this.id,
+    required this.listingId,
+    required this.storagePath,
+    required this.documentType,
+    required this.reviewStatus,
+  });
+
+  final String id;
+  final String listingId;
+  final String storagePath;
+  final String documentType;
+  final String reviewStatus;
+
+  factory ListingDocument.fromJson(Object? value) {
+    if (value is! Map<String, dynamic>) {
+      throw const FormatException('Listing document must be an object.');
+    }
+    final id = value['id'];
+    final listingId = value['listing_id'];
+    final storagePath = value['storage_path'];
+    final documentType = value['document_type'];
+    final reviewStatus = value['review_status'];
+    if (id is! String ||
+        listingId is! String ||
+        storagePath is! String ||
+        documentType is! String ||
+        reviewStatus is! String) {
+      throw const FormatException('Listing document is incomplete.');
+    }
+    return ListingDocument(
+      id: id,
+      listingId: listingId,
+      storagePath: storagePath,
+      documentType: documentType,
+      reviewStatus: reviewStatus,
+    );
+  }
+}
+
 class ListingDraft {
   const ListingDraft({
     required this.id,
@@ -42,6 +119,9 @@ class ListingDraft {
     required this.timeZone,
     required this.vehicleTypes,
     required this.hours,
+    this.photos = const [],
+    this.documents = const [],
+    this.authorityDeclaredAt,
     this.title,
     this.description,
     this.addressPrivate,
@@ -63,6 +143,9 @@ class ListingDraft {
   final String timeZone;
   final List<String> vehicleTypes;
   final List<ListingOperatingHours> hours;
+  final List<ListingPhoto> photos;
+  final List<ListingDocument> documents;
+  final String? authorityDeclaredAt;
   final String? title;
   final String? description;
   final String? addressPrivate;
@@ -109,12 +192,22 @@ class ListingDraft {
       vehicleTypes.add(vehicle);
     }
 
+    final photosValue = value['photos'];
+    final documentsValue = value['documents'];
+    final photos = photosValue is List
+        ? photosValue.map(ListingPhoto.fromJson).toList(growable: false)
+        : const <ListingPhoto>[];
+    final documents = documentsValue is List
+        ? documentsValue.map(ListingDocument.fromJson).toList(growable: false)
+        : const <ListingDocument>[];
+
     return ListingDraft(
       id: id,
       status: status,
       isDemo: isDemo,
       minimumMinutes: minimumMinutes,
       timeZone: timeZone,
+      authorityDeclaredAt: _optionalString(value, 'authority_declared_at'),
       title: _optionalString(value, 'title'),
       description: _optionalString(value, 'description'),
       addressPrivate: _optionalString(value, 'address_private'),
@@ -129,6 +222,8 @@ class ListingDraft {
       reviewNote: _optionalString(value, 'review_note'),
       vehicleTypes: List.unmodifiable(vehicleTypes),
       hours: List.unmodifiable(hoursValue.map(ListingOperatingHours.fromJson)),
+      photos: List.unmodifiable(photos),
+      documents: List.unmodifiable(documents),
     );
   }
 
