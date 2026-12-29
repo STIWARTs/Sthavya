@@ -8,7 +8,7 @@ import 'package:sthavya_mobile/features/listings/domain/listing_draft.dart';
 
 void main() {
   testWidgets(
-    'driver starts on map with DEMO Raipur bay, sees owner photos and reviews, searches, toggles list/map, and opens detail quote',
+    'driver starts on map with Civil Lines bay and DEMO stamp, opens trip editor to search, toggles list/map, and opens detail quote',
     (tester) async {
       final repo = _FakeDiscoveryRepository(results: const [_sampleListing]);
       await tester.pumpWidget(_app(repo));
@@ -17,33 +17,35 @@ void main() {
       // Starts on the full-screen map view with the DEMO Raipur pin sheet.
       expect(find.byKey(const Key('discovery-map-view')), findsOneWidget);
       expect(find.byKey(const Key('demo-parking-sheet')), findsOneWidget);
-      expect(find.text('DEMO Civil Lines Bay'), findsOneWidget);
-      expect(find.text('3D circular view'), findsNothing);
-      expect(find.text('Photos by owner'), findsOneWidget);
-      expect(find.text('Reviews'), findsWidgets);
+      expect(find.text('Civil Lines Bay'), findsOneWidget);
+      expect(find.text('DEMO'), findsOneWidget);
+      expect(find.text('Photos by owner'), findsNothing);
+      expect(find.text('24 reviews'), findsOneWidget);
 
-      // Search parking and inspect result on the map.
+      // Open Trip editor via trip pill and run search.
+      await tester.tap(find.text('Civil Lines, Raipur').first);
+      await tester.pumpAndSettle();
+      expect(find.text('Plan your parking'), findsOneWidget);
       await tester.tap(find.byKey(const Key('search-parking-btn')));
       await tester.pumpAndSettle();
-      expect(find.text('DEMO Covered Bay'), findsWidgets);
-      expect(find.textContaining('₹60 estimated total'), findsOneWidget);
+
+      expect(find.text('Covered Bay'), findsWidgets);
+      expect(find.textContaining('₹60 total'), findsOneWidget);
 
       // Switch to List view and back to Map view.
-      await tester.tap(find.text('List'));
+      await tester.tap(find.byKey(const Key('view-mode-toggle')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('discovery-map-view')), findsNothing);
-      expect(find.text('DEMO Covered Bay'), findsOneWidget);
+      expect(find.text('Covered Bay'), findsOneWidget);
 
-      await tester.tap(find.text('Map'));
+      await tester.tap(find.byKey(const Key('view-mode-toggle')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('discovery-map-view')), findsOneWidget);
 
       // Open booking detail quote.
-      await tester.ensureVisible(
-        find.byKey(const Key('discovery-result-bay-1')),
-      );
+      await tester.ensureVisible(find.text('Request booking'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('discovery-result-bay-1')));
+      await tester.tap(find.text('Request booking'));
       await tester.pumpAndSettle();
       expect(find.text('Parking details'), findsOneWidget);
       expect(find.byKey(const Key('review-booking-cta')), findsOneWidget);
@@ -55,19 +57,23 @@ void main() {
     await tester.pumpWidget(_app(repo));
     await tester.pumpAndSettle();
 
+    await tester.tap(find.text('Civil Lines, Raipur').first);
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('search-parking-btn')));
     await tester.pumpAndSettle();
-    expect(find.text('No matching bays found'), findsOneWidget);
+    expect(find.text('No bays free for this time'), findsOneWidget);
   });
 
-  testWidgets('error state shows retry action', (tester) async {
+  testWidgets('error state shows Try again action', (tester) async {
     final repo = _FakeDiscoveryRepository(shouldFail: true);
     await tester.pumpWidget(_app(repo));
     await tester.pumpAndSettle();
 
+    await tester.tap(find.text('Civil Lines, Raipur').first);
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('search-parking-btn')));
     await tester.pumpAndSettle();
-    expect(find.text('Retry'), findsOneWidget);
+    expect(find.text('Try again'), findsOneWidget);
   });
 }
 

@@ -131,7 +131,7 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        'Demo booking — no payment collected.',
+                        'Demo build. No payment is taken.',
                         style: Theme.of(context).textTheme.bodySmall,
                       ),
                     ],
@@ -181,7 +181,7 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
                             ),
                           )
                         : Text(
-                            err != null ? 'Retry booking' : 'Confirm booking',
+                            err != null ? 'Try again' : 'Request booking',
                           ),
                   ),
                 ),

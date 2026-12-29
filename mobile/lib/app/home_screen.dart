@@ -1,6 +1,5 @@
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:sthavya_mobile/app/about_screen.dart';
 import 'package:sthavya_mobile/app/theme/sthavya_theme.dart';
 import 'package:sthavya_mobile/app/widgets/sthavya_widgets.dart';
 import 'package:sthavya_mobile/features/auth/domain/auth_account.dart';
@@ -23,6 +22,8 @@ class HomeScreen extends StatefulWidget {
     this.discoveryRepository,
     this.bookingRepository,
     this.ownerOperationsRepository,
+    this.themeMode = ThemeMode.system,
+    this.onThemeModeChanged,
     super.key,
   });
 
@@ -32,13 +33,14 @@ class HomeScreen extends StatefulWidget {
   final DiscoveryRepository? discoveryRepository;
   final BookingRepository? bookingRepository;
   final OwnerOperationsRepository? ownerOperationsRepository;
+  final ThemeMode themeMode;
+  final ValueChanged<ThemeMode>? onThemeModeChanged;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  bool _showProfile = false;
   bool _driverMode = false;
   int _selectedTab = 0;
 
@@ -47,124 +49,29 @@ class _HomeScreenState extends State<HomeScreen> {
     final isOwner = widget.account.accountType == AccountType.owner;
     final isDriverView = !isOwner || _driverMode;
 
-    final hideTopBar = isDriverView && !_showProfile && _selectedTab == 0;
+    final navItems = isDriverView
+        ? const [
+            (icon: LucideIcons.search, label: 'Search'),
+            (icon: LucideIcons.calendarCheck, label: 'Bookings'),
+            (icon: LucideIcons.user, label: 'Profile'),
+          ]
+        : const [
+            (icon: LucideIcons.warehouse, label: 'Listings'),
+            (icon: LucideIcons.inbox, label: 'Requests'),
+            (icon: LucideIcons.user, label: 'Profile'),
+          ];
 
     return Scaffold(
-      appBar: hideTopBar
-          ? null
-          : AppBar(
-        titleSpacing: SthavyaSpacing.lg,
-        title: Row(
-          children: [
-            const SthavyaBrandMark(size: 30),
-            const SizedBox(width: SthavyaSpacing.sm),
-            const Text('STHAVYA'),
-            const SizedBox(width: SthavyaSpacing.sm),
-            if (!_showProfile)
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: isDriverView
-                      ? SthavyaColors.neutralSoft
-                      : SthavyaColors.primarySoft,
-                  borderRadius: BorderRadius.circular(SthavyaRadius.pill),
-                ),
-                child: Text(
-                  isDriverView ? 'Driver' : 'Owner',
-                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    color: isDriverView
-                        ? SthavyaColors.textSecondary
-                        : SthavyaColors.primary,
-                    fontSize: 11,
-                  ),
-                ),
-              ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () {
-              Navigator.of(context).push(
-                MaterialPageRoute<void>(builder: (_) => const AboutScreen()),
-              );
-            },
-            child: const Text('About'),
-          ),
-          Padding(
-            padding: const EdgeInsets.only(right: 6),
-            child: IconButton(
-              key: const Key('open-profile'),
-              tooltip: 'Profile',
-              onPressed: () => setState(() => _showProfile = !_showProfile),
-              icon: Icon(
-                _showProfile
-                    ? LucideIcons.circleX
-                    : LucideIcons.circleUserRound,
-                color: _showProfile
-                    ? SthavyaColors.primary
-                    : SthavyaColors.text,
-              ),
-            ),
-          ),
-        ],
+      body: _bodyForTab(
+        context,
+        isOwner: isOwner,
+        isDriverView: isDriverView,
       ),
-      body: _showProfile
-          ? ProfileScreen(account: widget.account, viewModel: widget.viewModel)
-          : _bodyForTab(context, isOwner: isOwner, isDriverView: isDriverView),
-      bottomNavigationBar: _showProfile
-          ? null
-          : DecoratedBox(
-              decoration: const BoxDecoration(
-                border: Border(top: BorderSide(color: SthavyaColors.border)),
-              ),
-              child: NavigationBar(
-                selectedIndex: _selectedTab.clamp(0, 2),
-                onDestinationSelected: (index) {
-                  setState(() {
-                    _selectedTab = index;
-                    if (isDriverView && index == 2) {
-                      _showProfile = true;
-                      _selectedTab = 0;
-                    }
-                  });
-                },
-                destinations: isDriverView
-                    ? const [
-                        NavigationDestination(
-                          icon: Icon(LucideIcons.search),
-                          selectedIcon: Icon(LucideIcons.search),
-                          label: 'Search',
-                        ),
-                        NavigationDestination(
-                          icon: Icon(LucideIcons.calendarCheck),
-                          selectedIcon: Icon(LucideIcons.calendarCheck),
-                          label: 'Bookings',
-                        ),
-                        NavigationDestination(
-                          icon: Icon(LucideIcons.user),
-                          selectedIcon: Icon(LucideIcons.user),
-                          label: 'Profile',
-                        ),
-                      ]
-                    : const [
-                        NavigationDestination(
-                          icon: Icon(LucideIcons.layoutDashboard),
-                          selectedIcon: Icon(LucideIcons.layoutDashboard),
-                          label: 'Dashboard',
-                        ),
-                        NavigationDestination(
-                          icon: Icon(LucideIcons.parkingSquare),
-                          selectedIcon: Icon(LucideIcons.parkingSquare),
-                          label: 'Listings',
-                        ),
-                        NavigationDestination(
-                          icon: Icon(LucideIcons.calendarClock),
-                          selectedIcon: Icon(LucideIcons.calendarClock),
-                          label: 'Bookings',
-                        ),
-                      ],
-              ),
-            ),
+      bottomNavigationBar: SthavyaNavBar(
+        items: navItems,
+        selectedIndex: _selectedTab.clamp(0, 2),
+        onSelected: (index) => setState(() => _selectedTab = index),
+      ),
     );
   }
 
@@ -173,68 +80,112 @@ class _HomeScreenState extends State<HomeScreen> {
     required bool isOwner,
     required bool isDriverView,
   }) {
+    if (_selectedTab == 2) {
+      return SafeArea(
+        bottom: false,
+        child: ProfileScreen(
+          account: widget.account,
+          viewModel: widget.viewModel,
+          isDriverMode: isDriverView,
+          themeMode: widget.themeMode,
+          onThemeModeChanged: widget.onThemeModeChanged,
+          onSwitchRole: isOwner
+              ? () => setState(() {
+                  _driverMode = !_driverMode;
+                  _selectedTab = 0;
+                })
+              : null,
+        ),
+      );
+    }
+
     if (!isDriverView) {
-      if (_selectedTab == 2) {
+      if (_selectedTab == 1) {
         if (widget.ownerOperationsRepository case final ownerOps?) {
-          return OwnerBookingsScreen(repository: ownerOps);
+          return SafeArea(
+            bottom: false,
+            child: OwnerBookingsScreen(repository: ownerOps),
+          );
         }
-        return ListView(
-          padding: const EdgeInsets.all(SthavyaSpacing.lg),
-          children: [
-            Text(
-              'Owner bookings',
-              style: Theme.of(context).textTheme.headlineMedium,
+        return SafeArea(
+          bottom: false,
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(
+              SthavyaSpace.screenX,
+              SthavyaSpace.s6,
+              SthavyaSpace.screenX,
+              SthavyaSpace.s8,
             ),
-            const SizedBox(height: 4),
-            Text(
-              'Manage upcoming reservations and check-ins.',
-              style: Theme.of(context).textTheme.bodyMedium,
-            ),
-            const SizedBox(height: SthavyaSpacing.xl),
-            const SthavyaEmptyState(
-              title: 'No bookings yet',
-              description: 'Driver reservations and booking reference check-in arrive in M12.',
-            ),
-          ],
+            children: [
+              Text(
+                'Requests',
+                style: Theme.of(context).textTheme.headlineMedium,
+              ),
+              const SizedBox(height: SthavyaSpace.s8),
+              const SthavyaEmptyState(
+                title: 'No requests yet',
+                description:
+                    'Driver requests for your approved bays appear here.',
+              ),
+            ],
+          ),
         );
       }
 
-      return Padding(
-        padding: const EdgeInsets.all(SthavyaSpacing.lg),
-        child: OwnerListingsSection(
-          fullName: widget.account.fullName,
-          repository: widget.listingDraftRepository,
-          onSwitchToDriver: () => setState(() {
-            _driverMode = true;
-            _selectedTab = 0;
-          }),
-          compactHeader: _selectedTab == 1,
+      return SafeArea(
+        bottom: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            SthavyaSpace.screenX,
+            SthavyaSpace.s6,
+            SthavyaSpace.screenX,
+            SthavyaSpace.s4,
+          ),
+          child: OwnerListingsSection(
+            fullName: widget.account.fullName,
+            repository: widget.listingDraftRepository,
+            onSwitchToDriver: () => setState(() {
+              _driverMode = true;
+              _selectedTab = 0;
+            }),
+          ),
         ),
       );
     }
 
     if (_selectedTab == 1) {
       if (widget.bookingRepository case final bookingRepo?) {
-        return DriverBookingsScreen(repository: bookingRepo);
+        return SafeArea(
+          bottom: false,
+          child: DriverBookingsScreen(
+            repository: bookingRepo,
+            onFindParking: () => setState(() => _selectedTab = 0),
+          ),
+        );
       }
-      return ListView(
-        padding: const EdgeInsets.all(SthavyaSpacing.lg),
-        children: [
-          Text(
-            'Your bookings',
-            style: Theme.of(context).textTheme.headlineMedium,
+      return SafeArea(
+        bottom: false,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(
+            SthavyaSpace.screenX,
+            SthavyaSpace.s6,
+            SthavyaSpace.screenX,
+            SthavyaSpace.s8,
           ),
-          const SizedBox(height: 4),
-          Text(
-            'Upcoming and past demo reservations appear here.',
-            style: Theme.of(context).textTheme.bodyMedium,
-          ),
-          const SizedBox(height: SthavyaSpacing.xl),
-          const SthavyaEmptyState(
-            title: 'No bookings yet',
-            description: 'Search Raipur DEMO bays to reserve a slot.',
-          ),
-        ],
+          children: [
+            Text(
+              'Bookings',
+              style: Theme.of(context).textTheme.headlineMedium,
+            ),
+            const SizedBox(height: SthavyaSpace.s8),
+            SthavyaEmptyState(
+              title: 'No upcoming bookings',
+              description: 'Find a bay for your next trip.',
+              actionLabel: 'Find parking',
+              onAction: () => setState(() => _selectedTab = 0),
+            ),
+          ],
+        ),
       );
     }
 
@@ -255,53 +206,28 @@ class _HomeScreenState extends State<HomeScreen> {
       );
     }
 
-    return ListView(
-      padding: const EdgeInsets.all(SthavyaSpacing.lg),
-      children: [
-        if (widget.viewModel.errorMessage case final message?) ...[
-          SthavyaNoticeBanner(message: message, isError: true),
-          const SizedBox(height: SthavyaSpacing.md),
-        ],
-        if (widget.viewModel.noticeMessage case final message?) ...[
-          SthavyaNoticeBanner(message: message),
-          const SizedBox(height: SthavyaSpacing.md),
-        ],
-        Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Hello, ${widget.account.fullName}',
-                    style: Theme.of(context).textTheme.bodyMedium,
-                  ),
-                  Text(
-                    'Driver dashboard',
-                    key: const Key('dashboard-title'),
-                    style: Theme.of(context).textTheme.headlineMedium,
-                  ),
-                ],
-              ),
-            ),
-            if (isOwner)
-              OutlinedButton.icon(
-                key: const Key('switch-account-mode'),
-                onPressed: () => setState(() {
-                  _driverMode = false;
-                  _selectedTab = 0;
-                }),
-                icon: const Icon(LucideIcons.repeat, size: 16),
-                label: const Text('Owner mode'),
-              ),
-          ],
-        ).sthavyaFadeSlide(context),
-        const SizedBox(height: SthavyaSpacing.lg),
-        const SthavyaEmptyState(
-          title: 'Find parking near you',
-          description: 'Marketplace tools will be added in later milestones. Raipur DEMO search and map view arrive in M09.',
+    return SafeArea(
+      bottom: false,
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(
+          SthavyaSpace.screenX,
+          SthavyaSpace.s6,
+          SthavyaSpace.screenX,
+          SthavyaSpace.s8,
         ),
-      ],
+        children: [
+          Text(
+            'Search',
+            key: const Key('dashboard-title'),
+            style: Theme.of(context).textTheme.headlineMedium,
+          ),
+          const SizedBox(height: SthavyaSpace.s6),
+          const SthavyaEmptyState(
+            title: 'Search unavailable',
+            description: 'Discovery is not configured for this build.',
+          ),
+        ],
+      ),
     );
   }
 }
