@@ -1,51 +1,90 @@
 import {
-  AlertCircle,
-  CheckCircle2,
+  CarFront,
+  CircleCheck,
+  CirclePause,
+  CircleX,
   Clock,
-  FileEdit,
-  ShieldAlert,
+  PencilLine,
+  Timer,
 } from "lucide-react";
-import type { ListingStatus } from "../types";
+import type { BookingStatus, ListingStatus, ReportStatus } from "../types";
+
+type AnyStatus = ListingStatus | BookingStatus | ReportStatus;
 
 const statusConfig: Record<
-  ListingStatus,
-  { label: string; className: string; icon: typeof Clock }
+  AnyStatus,
+  { label: string; styleClass: string; icon: typeof Clock }
 > = {
-  APPROVED: {
-    label: "Approved",
-    className: "bg-success-soft text-success border-success-border",
-    icon: CheckCircle2,
+  DRAFT: {
+    label: "Draft",
+    styleClass: "bg-neutral-bg text-neutral-fg",
+    icon: PencilLine,
   },
   PENDING: {
     label: "Pending review",
-    className: "bg-pending-soft text-pending border-pending-border",
+    styleClass: "bg-pending-bg text-pending-fg",
     icon: Clock,
+  },
+  APPROVED: {
+    label: "Approved",
+    styleClass: "bg-success-bg text-success-fg",
+    icon: CircleCheck,
   },
   REJECTED: {
     label: "Rejected",
-    className: "bg-error-soft text-error border-error-border",
-    icon: AlertCircle,
+    styleClass: "bg-danger-bg text-danger-fg",
+    icon: CircleX,
   },
   SUSPENDED: {
     label: "Suspended",
-    className: "bg-error-soft text-error border-error-border",
-    icon: ShieldAlert,
+    styleClass: "bg-suspended-bg text-suspended-fg",
+    icon: CirclePause,
   },
-  DRAFT: {
-    label: "Draft",
-    className: "bg-surface-muted text-ink-secondary border-border-strong",
-    icon: FileEdit,
+  CONFIRMED: {
+    label: "Confirmed",
+    styleClass: "bg-success-bg text-success-fg",
+    icon: CircleCheck,
+  },
+  CHECKED_IN: {
+    label: "Checked in",
+    styleClass: "bg-blue-50 text-blue-600",
+    icon: CarFront,
+  },
+  OVERTIME: {
+    label: "Overtime",
+    styleClass: "bg-marking text-ink-900",
+    icon: Timer,
+  },
+  COMPLETED: {
+    label: "Completed",
+    styleClass: "bg-neutral-bg text-neutral-fg",
+    icon: CircleCheck,
+  },
+  CANCELLED: {
+    label: "Cancelled",
+    styleClass: "bg-neutral-bg text-neutral-fg",
+    icon: CircleX,
+  },
+  OPEN: {
+    label: "Open",
+    styleClass: "bg-pending-bg text-pending-fg",
+    icon: Clock,
+  },
+  RESOLVED: {
+    label: "Resolved",
+    styleClass: "bg-success-bg text-success-fg",
+    icon: CircleCheck,
   },
 };
 
-export function StatusBadge({ status }: { status: ListingStatus }) {
+export function StatusBadge({ status }: { status: AnyStatus }) {
   const cfg = statusConfig[status];
   const Icon = cfg.icon;
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${cfg.className}`}
+      className={`inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium whitespace-nowrap ${cfg.styleClass}`}
     >
-      <Icon className="h-3.5 w-3.5" />
+      <Icon className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
       {cfg.label}
     </span>
   );

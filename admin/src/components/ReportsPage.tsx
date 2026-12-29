@@ -1,110 +1,193 @@
-import { useState } from "react";
-import { CheckCircle2, Flag } from "lucide-react";
+import { useMemo, useState } from "react";
+import { CheckCircle2 } from "lucide-react";
+import type { DemoReport } from "../types";
+import { EmptyState } from "./EmptyState";
+import { GlobalSearchInput, SideDrawer } from "./FeedbackStates";
+import { StatusBadge } from "./StatusBadge";
 
-interface DemoReport {
-  id: string;
-  listing_title: string;
-  reason: string;
-  status: "OPEN" | "RESOLVED";
-  resolution_note?: string;
-}
-
-const initialReports: DemoReport[] = [
-  {
-    id: "rep-1",
-    listing_title: "DEMO Covered Bay — Civil Lines",
-    reason: "Opening hours need verification before peak weekend.",
-    status: "OPEN",
-  },
-];
-
-export function ReportsPage() {
-  const [reports, setReports] = useState<DemoReport[]>(initialReports);
+export function ReportsPage({
+  reports,
+  onResolveReport,
+  initialSelectedId = null,
+  onNotify,
+}: {
+  reports: DemoReport[];
+  onResolveReport: (id: string, note: string) => void;
+  initialSelectedId?: string | null;
+  onNotify?: (message: string) => void;
+}) {
+  const [query, setQuery] = useState("");
+  const [selectedId, setSelectedId] = useState<string | null>(
+    initialSelectedId,
+  );
   const [note, setNote] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [noteError, setNoteError] = useState<string | null>(null);
 
-  function resolve(id: string) {
-    if (!note.trim()) {
-      setError("Enter a resolution note before resolving.");
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return reports;
+    return reports.filter(
+      (r) =>
+        r.listing_title.toLowerCase().includes(q) ||
+        r.reason.toLowerCase().includes(q) ||
+        r.id.toLowerCase().includes(q),
+    );
+  }, [reports, query]);
+
+  const selected = reports.find((r) => r.id === selectedId) ?? null;
+
+  function handleResolve(id: string) {
+    const trimmed = note.trim();
+    if (!trimmed) {
+      setNoteError("Enter a resolution note before resolving.");
       return;
     }
-    setError(null);
-    setReports((prev) =>
-      prev.map((r) =>
-        r.id === id
-          ? { ...r, status: "RESOLVED", resolution_note: note.trim() }
-          : r,
-      ),
-    );
+    setNoteError(null);
+    onResolveReport(id, trimmed);
     setNote("");
+    onNotify?.("Report resolved");
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-col gap-5">
-      <div>
-        <h1 className="font-heading text-xl font-bold text-ink">Reports</h1>
-        <p className="mt-0.5 text-xs text-ink-secondary">
-          Review listing reports and record operator resolution notes.
-        </p>
-      </div>
+    <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-6">
+      <header className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="font-heading text-2xl font-bold leading-8 text-ink-900">
+            Reports
+          </h1>
+          <p className="mt-1 text-sm text-ink-700">
+            Review listing reports and record operator resolution notes.
+          </p>
+        </div>
+        <GlobalSearchInput
+          value={query}
+          onChange={setQuery}
+          placeholder="Search reports by listing or summary"
+          ariaLabel="Search reports"
+        />
+      </header>
 
-      {error && (
-        <div
-          role="alert"
-          className="rounded-xl border border-error-border bg-error-soft px-4 py-2.5 text-sm font-medium text-error"
-        >
-          {error}
+      {filtered.length === 0 ? (
+        <EmptyState
+          variant="reports"
+          title={
+            query.trim()
+              ? "No reports match this search."
+              : "No open reports."
+          }
+        />
+      ) : (
+        <div className="overflow-x-auto rounded-xl border border-line bg-surface">
+          <table className="w-full min-w-[600px] border-collapse text-left">
+            <thead className="sticky top-0 border-b border-line bg-surface">
+              <tr className="text-[13px] font-medium leading-[18px] text-ink-700">
+                <th className="px-4 py-3 font-medium">Listing or booking</th>
+                <th className="px-4 py-3 font-medium">Description</th>
+                <th className="px-4 py-3 font-medium">Status</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line text-sm text-ink-900">
+              {filtered.map((report) => {
+                const isSelected = selected?.id === report.id;
+                return (
+                  <tr
+                    key={report.id}
+                    tabIndex={0}
+                    onClick={() => {
+                      setSelectedId(report.id);
+                      setNote("");
+                      setNoteError(null);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        setSelectedId(report.id);
+                        setNote("");
+                        setNoteError(null);
+                      }
+                    }}
+                    className={`h-[52px] cursor-pointer transition ${
+                      isSelected ? "bg-blue-50" : "hover:bg-ground"
+                    }`}
+                  >
+                    <td className="px-4 py-2 font-medium text-ink-900">
+                      {report.listing_title}
+                    </td>
+                    <td className="px-4 py-2 text-ink-700">{report.reason}</td>
+                    <td className="px-4 py-2">
+                      <StatusBadge status={report.status} />
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
       )}
 
-      <div className="space-y-3">
-        {reports.map((report) => (
-          <div key={report.id} className="rounded-xl border border-border bg-white p-5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Flag className="h-4 w-4 text-ink-secondary" strokeWidth={1.75} />
-                <span className="font-sans text-sm font-semibold text-ink">
-                  {report.listing_title}
-                </span>
-              </div>
-              <span
-                className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
-                  report.status === "RESOLVED"
-                    ? "border-success-border bg-success-soft text-success"
-                    : "border-pending-border bg-pending-soft text-pending"
-                }`}
-              >
-                {report.status}
-              </span>
+      <SideDrawer
+        open={selected !== null}
+        title={selected ? selected.listing_title : "Report"}
+        onClose={() => setSelectedId(null)}
+      >
+        {selected && (
+          <div className="space-y-6 text-sm">
+            <div>
+              <StatusBadge status={selected.status} />
+              <p className="mt-3 text-sm leading-5 text-ink-900">
+                {selected.reason}
+              </p>
             </div>
-            <p className="mt-2 text-sm text-ink-secondary">{report.reason}</p>
 
-            {report.status === "RESOLVED" ? (
-              <div className="mt-4 flex items-center gap-2 rounded-lg bg-success-soft px-3.5 py-2.5 text-xs font-medium text-success">
-                <CheckCircle2 className="h-4 w-4" strokeWidth={1.75} />
-                Resolved: {report.resolution_note}
+            {selected.status === "RESOLVED" ? (
+              <div className="flex items-start gap-2 rounded-[8px] bg-success-bg p-3.5 text-sm text-success-fg">
+                <CheckCircle2
+                  className="mt-0.5 h-4 w-4 shrink-0"
+                  strokeWidth={1.75}
+                />
+                <div>
+                  <div className="font-medium">Resolved</div>
+                  <div className="mt-0.5">{selected.resolution_note}</div>
+                </div>
               </div>
             ) : (
-              <div className="mt-4 flex flex-col gap-2.5 sm:flex-row">
-                <input
-                  type="text"
-                  value={note}
-                  onChange={(e) => setNote(e.target.value)}
-                  placeholder="Enter resolution note..."
-                  className="flex-1 rounded-lg border border-border bg-white px-3.5 py-2 text-sm text-ink outline-none focus:border-primary focus:ring-2 focus:ring-primary/15"
-                />
+              <div className="space-y-3 border-t border-line pt-4">
+                <div>
+                  <label
+                    htmlFor="report-resolution-note"
+                    className="mb-1.5 block text-[13px] font-medium text-ink-700"
+                  >
+                    Resolution note
+                  </label>
+                  <textarea
+                    id="report-resolution-note"
+                    rows={3}
+                    value={note}
+                    onChange={(e) => {
+                      setNote(e.target.value);
+                      if (noteError) setNoteError(null);
+                    }}
+                    placeholder="Enter resolution note"
+                    className="w-full resize-none rounded-[8px] border border-control-border bg-surface p-3 text-sm text-ink-900 placeholder:text-ink-500"
+                  />
+                  {noteError && (
+                    <p className="mt-1 text-xs font-medium text-danger-fg">
+                      {noteError}
+                    </p>
+                  )}
+                </div>
                 <button
                   type="button"
-                  onClick={() => resolve(report.id)}
-                  className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white transition hover:bg-primary-pressed"
+                  onClick={() => handleResolve(selected.id)}
+                  className="inline-flex h-9 items-center rounded-[8px] bg-blue-600 px-4 text-sm font-medium text-surface transition hover:bg-blue-700"
                 >
                   Resolve report
                 </button>
               </div>
             )}
           </div>
-        ))}
-      </div>
+        )}
+      </SideDrawer>
     </div>
   );
 }

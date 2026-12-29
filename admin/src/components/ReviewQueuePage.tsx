@@ -1,26 +1,39 @@
 import { useEffect, useMemo, useState } from "react";
 import {
-  AlertCircle,
-  CarFront,
   CheckCircle2,
+  Eye,
   FileText,
-  Image,
+  Image as ImageIcon,
   MapPin,
   ShieldAlert,
+  X,
 } from "lucide-react";
-import { motion } from "motion/react";
-import type { AdminApi, AdminListing, ListingStatus } from "../types";
+import { AnimatePresence, motion } from "motion/react";
+import type {
+  AdminApi,
+  AdminListing,
+  ListingDocument,
+  ListingPhoto,
+  ListingStatus,
+} from "../types";
+import {
+  formatDocumentType,
+  formatDocReviewStatus,
+  formatMoney,
+  formatParkingType,
+  formatWaitDuration,
+} from "../utils/format";
+import { BayPlan } from "./BayPlan";
+import { EmptyState } from "./EmptyState";
+import {
+  ConfirmDialog,
+  ErrorState,
+  GlobalSearchInput,
+  LoadingSkeleton,
+} from "./FeedbackStates";
+import { MapPinCard } from "./MapPinCard";
 import { StatusBadge } from "./StatusBadge";
-
-const weekdayLabels: Record<number, string> = {
-  1: "Mon",
-  2: "Tue",
-  3: "Wed",
-  4: "Thu",
-  5: "Fri",
-  6: "Sat",
-  7: "Sun",
-};
+import { WeeklyHours } from "./WeeklyHours";
 
 const statusTabs: Array<{ value: ListingStatus | "ALL"; label: string }> = [
   { value: "ALL", label: "All" },
@@ -30,36 +43,130 @@ const statusTabs: Array<{ value: ListingStatus | "ALL"; label: string }> = [
   { value: "SUSPENDED", label: "Suspended" },
 ];
 
+const CHECKLIST_ITEMS = [
+  { id: "doc", label: "Authority document accepted" },
+  { id: "photos", label: "Photos match the described space" },
+  {
+    id: "pin",
+    label: "Pin is on private land, not a road, footpath or municipal land",
+  },
+  { id: "fit", label: "Space fits the listed vehicles" },
+  { id: "price", label: "Price and hours are set" },
+] as const;
+
+const REASON_CHIPS = [
+  "Photos unclear",
+  "Document missing",
+  "Pin is on public road",
+];
+
+function PhotoThumbnail({
+  photo,
+  onClick,
+}: {
+  photo: ListingPhoto;
+  onClick: () => void;
+}) {
+  const [imgFailed, setImgFailed] = useState(false);
+  const fileName = photo.storage_path.split("/").pop() ?? "Bay photo";
+
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={`View photo ${photo.display_order}: ${fileName}`}
+      className="group relative aspect-[16/10] w-full overflow-hidden rounded-[8px] border border-line bg-ground text-left"
+    >
+      {!imgFailed ? (
+        <img
+          src={photo.storage_path}
+          alt={`Parking bay view ${photo.display_order}`}
+          onError={() => setImgFailed(true)}
+          className="h-full w-full object-cover"
+        />
+      ) : (
+        <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 bg-ground px-3 text-center text-ink-500">
+          <ImageIcon className="h-6 w-6" strokeWidth={1.75} />
+          <span className="max-w-full truncate text-xs font-medium text-ink-700">
+            Photo {photo.display_order}
+          </span>
+        </div>
+      )}
+      <span className="absolute right-2 bottom-2 inline-flex items-center gap-1 rounded-[6px] bg-ink-900/75 px-2 py-0.5 text-[11px] font-medium text-surface opacity-0 transition group-hover:opacity-100 group-focus-visible:opacity-100">
+        <Eye className="h-3 w-3" strokeWidth={1.75} />
+        View
+      </span>
+    </button>
+  );
+}
+
 export function ReviewQueuePage({
   api,
+  listings: externalListings,
+  onListingsChange,
   externalQuery = "",
+  onExternalQueryChange,
+  initialFilter = "ALL",
+  initialSelectedId = null,
+  onNotify,
 }: {
   api: AdminApi;
+  listings?: AdminListing[];
+  onListingsChange?: (rows: AdminListing[]) => void;
   externalQuery?: string;
+  onExternalQueryChange?: (q: string) => void;
+  initialFilter?: ListingStatus | "ALL";
+  initialSelectedId?: string | null;
+  onNotify?: (message: string) => void;
 }) {
-  const [listings, setListings] = useState<AdminListing[]>([]);
-  const [statusFilter, setStatusFilter] = useState<ListingStatus | "ALL">(
-    "ALL",
+  const [localListings, setLocalListings] = useState<AdminListing[]>(
+    externalListings ?? [],
   );
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [statusFilter, setStatusFilter] = useState<ListingStatus | "ALL">(
+    initialFilter,
+  );
+  const [selectedId, setSelectedId] = useState<string | null>(
+    initialSelectedId,
+  );
+  const [localQuery, setLocalQuery] = useState(externalQuery);
   const [reason, setReason] = useState("");
+  const [reasonError, setReasonError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!externalListings);
   const [submitting, setSubmitting] = useState(false);
 
-  async function refresh(filter: ListingStatus | "ALL") {
+  const [checks, setChecks] = useState<Record<string, boolean>>({});
+  const [viewedDocIds, setViewedDocIds] = useState<Record<string, boolean>>({});
+  const [activePhoto, setActivePhoto] = useState<ListingPhoto | null>(null);
+  const [activeDoc, setActiveDoc] = useState<ListingDocument | null>(null);
+  const [confirmAction, setConfirmAction] = useState<
+    "REJECT" | "SUSPEND" | null
+  >(null);
+
+  const listings = externalListings ?? localListings;
+
+  function updateListings(updater: (prev: AdminListing[]) => AdminListing[]) {
+    if (onListingsChange) {
+      onListingsChange(updater(listings));
+    } else {
+      setLocalListings(updater);
+    }
+  }
+
+  async function refresh() {
     setLoading(true);
     setError(null);
     try {
-      const data = await api.listListings(
-        filter === "ALL" ? undefined : filter,
-      );
-      setListings(data);
+      const data = await api.listListings();
+      if (onListingsChange) {
+        onListingsChange(data);
+      } else {
+        setLocalListings(data);
+      }
       setSelectedId((prev) =>
         prev && data.some((item) => item.id === prev)
           ? prev
-          : (data[0]?.id ?? null),
+          : (data.find((item) => item.status !== "DRAFT")?.id ?? null),
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load queue.");
@@ -69,71 +176,149 @@ export function ReviewQueuePage({
   }
 
   useEffect(() => {
-    void refresh(statusFilter);
-  }, [statusFilter]);
+    if (!externalListings) {
+      void refresh();
+    } else {
+      setLoading(false);
+    }
+  }, []);
 
-  const effectiveQuery = externalQuery.trim().toLowerCase();
+  useEffect(() => {
+    setStatusFilter(initialFilter);
+  }, [initialFilter]);
+
+  useEffect(() => {
+    if (initialSelectedId) {
+      setSelectedId(initialSelectedId);
+    }
+  }, [initialSelectedId]);
+
+  useEffect(() => {
+    setLocalQuery(externalQuery);
+  }, [externalQuery]);
+
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        setActivePhoto(null);
+        setActiveDoc(null);
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  const submittedListings = useMemo(
+    () => listings.filter((item) => item.status !== "DRAFT"),
+    [listings],
+  );
+
+  const tabCounts = useMemo(() => {
+    const counts: Record<ListingStatus | "ALL", number> = {
+      ALL: submittedListings.length,
+      PENDING: 0,
+      APPROVED: 0,
+      REJECTED: 0,
+      SUSPENDED: 0,
+      DRAFT: 0,
+    };
+    for (const item of submittedListings) {
+      counts[item.status] += 1;
+    }
+    return counts;
+  }, [submittedListings]);
+
+  const effectiveQuery = (onExternalQueryChange ? externalQuery : localQuery)
+    .trim()
+    .toLowerCase();
 
   const filtered = useMemo(() => {
-    if (!effectiveQuery) return listings;
-    return listings.filter(
-      (item) =>
+    return submittedListings.filter((item) => {
+      if (statusFilter !== "ALL" && item.status !== statusFilter) {
+        return false;
+      }
+      if (!effectiveQuery) return true;
+      return (
         (item.title ?? "").toLowerCase().includes(effectiveQuery) ||
         (item.locality ?? "").toLowerCase().includes(effectiveQuery) ||
-        (item.owner_name ?? "").toLowerCase().includes(effectiveQuery),
-    );
-  }, [listings, effectiveQuery]);
+        (item.owner_name ?? "").toLowerCase().includes(effectiveQuery) ||
+        item.id.toLowerCase().includes(effectiveQuery)
+      );
+    });
+  }, [submittedListings, statusFilter, effectiveQuery]);
 
   const selected =
     filtered.find((item) => item.id === selectedId) ?? filtered[0] ?? null;
 
-  async function handleReview(decision: "APPROVE" | "REJECT") {
+  const allChecklistChecked = CHECKLIST_ITEMS.every((item) => checks[item.id]);
+
+  function selectListing(id: string) {
+    setSelectedId(id);
+    setReason("");
+    setReasonError(null);
+    setError(null);
+    setChecks({});
+  }
+
+  async function handleApprove() {
     if (!selected) return;
+    if (!allChecklistChecked) return;
     if (!reason.trim()) {
-      setError("Enter a review reason before approving or rejecting.");
+      setReasonError("Enter a review reason before approving.");
       return;
     }
     setSubmitting(true);
     setError(null);
-    setNotice(null);
+    setReasonError(null);
     try {
-      const updated = await api.reviewListing(selected.id, decision, reason);
-      setListings((prev) =>
+      const updated = await api.reviewListing(selected.id, "APPROVE", reason);
+      updateListings((prev) =>
         prev.map((item) => (item.id === updated.id ? updated : item)),
       );
       setReason("");
-      setNotice(
-        decision === "APPROVE"
-          ? "Listing approved and activated."
-          : "Listing rejected and kept inactive.",
-      );
+      setChecks({});
+      onNotify?.("Listing approved");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Review action failed.");
+      setError(err instanceof Error ? err.message : "Approval failed.");
     } finally {
       setSubmitting(false);
     }
   }
 
-  async function handleSuspend() {
+  function requestConfirm(action: "REJECT" | "SUSPEND") {
     if (!selected) return;
     if (!reason.trim()) {
-      setError("Enter a reason before suspending this listing.");
+      setReasonError(
+        action === "REJECT"
+          ? "Enter a review reason before rejecting."
+          : "Enter a reason before suspending this listing.",
+      );
       return;
     }
+    setReasonError(null);
+    setConfirmAction(action);
+  }
+
+  async function handleConfirmedAction() {
+    if (!selected || !confirmAction) return;
     setSubmitting(true);
     setError(null);
-    setNotice(null);
     try {
-      const updated = await api.suspendListing(selected.id, reason);
-      setListings((prev) =>
+      const updated =
+        confirmAction === "REJECT"
+          ? await api.reviewListing(selected.id, "REJECT", reason)
+          : await api.suspendListing(selected.id, reason);
+      updateListings((prev) =>
         prev.map((item) => (item.id === updated.id ? updated : item)),
       );
       setReason("");
-      setNotice(
-        "Listing suspended. Existing reservations are not cancelled automatically.",
+      setChecks({});
+      setConfirmAction(null);
+      onNotify?.(
+        confirmAction === "REJECT" ? "Listing rejected" : "Listing suspended",
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Suspension failed.");
+      setError(err instanceof Error ? err.message : "Action failed.");
     } finally {
       setSubmitting(false);
     }
@@ -151,7 +336,7 @@ export function ReviewQueuePage({
         documentId,
         decision,
       );
-      setListings((prev) =>
+      updateListings((prev) =>
         prev.map((item) =>
           item.id === selected.id
             ? {
@@ -163,346 +348,615 @@ export function ReviewQueuePage({
             : item,
         ),
       );
+      onNotify?.(
+        decision === "ACCEPT" ? "Document accepted" : "Document rejected",
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Document review failed.");
     }
   }
 
   return (
-    <div className="mx-auto w-full max-w-5xl space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-6">
+      <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="font-heading text-xl font-bold text-ink">
+          <h1 className="font-heading text-2xl font-bold leading-8 text-ink-900">
             Review queue
           </h1>
-          <p className="text-xs text-ink-secondary">
-            {filtered.length} DEMO submission{filtered.length === 1 ? "" : "s"}
+          <p className="mt-1 text-sm text-ink-700">
+            Approval verifies completeness only and does not establish property
+            title.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-1 rounded-full border border-border bg-surface-muted/60 p-1">
-          {statusTabs.map((tab) => {
-            const selectedTab = statusFilter === tab.value;
-            return (
-              <button
-                key={tab.value}
-                type="button"
-                onClick={() => setStatusFilter(tab.value)}
-                className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
-                  selectedTab
-                    ? "bg-ink text-white"
-                    : "text-ink-secondary hover:bg-white hover:text-ink"
-                }`}
-              >
-                {tab.label}
-              </button>
-            );
-          })}
-        </div>
+        <GlobalSearchInput
+          value={onExternalQueryChange ? externalQuery : localQuery}
+          onChange={(val) =>
+            onExternalQueryChange
+              ? onExternalQueryChange(val)
+              : setLocalQuery(val)
+          }
+          placeholder="Search listings, localities, or owners"
+          ariaLabel="Search review queue"
+        />
+      </header>
+
+      {/* Filter tabs with counts */}
+      <div
+        role="tablist"
+        aria-label="Filter submissions by status"
+        className="flex flex-wrap items-center gap-1.5"
+      >
+        {statusTabs.map((tab) => {
+          const isSelected = statusFilter === tab.value;
+          return (
+            <button
+              key={tab.value}
+              type="button"
+              role="tab"
+              aria-selected={isSelected}
+              onClick={() => setStatusFilter(tab.value)}
+              className={`inline-flex h-9 items-center gap-2 rounded-[8px] border px-3 text-sm font-medium transition ${
+                isSelected
+                  ? "border-blue-600 bg-blue-50 text-blue-600"
+                  : "border-line bg-surface text-ink-700 hover:bg-ground hover:text-ink-900"
+              }`}
+            >
+              <span>{tab.label}</span>
+              <span className="text-xs text-ink-500 tabular-nums">
+                {tabCounts[tab.value]}
+              </span>
+            </button>
+          );
+        })}
       </div>
 
-      {error && (
-        <div
-          role="alert"
-          className="flex items-center gap-2 rounded-xl border border-error-border bg-error-soft px-4 py-2.5 text-sm font-medium text-error"
-        >
-          <AlertCircle className="h-4 w-4 shrink-0" />
-          {error}
-        </div>
-      )}
-
-      {notice && (
-        <div
-          role="status"
-          className="flex items-center gap-2 rounded-xl border border-success-border bg-success-soft px-4 py-2.5 text-sm font-medium text-success"
-        >
-          <CheckCircle2 className="h-4 w-4 shrink-0" />
-          {notice}
-        </div>
-      )}
+      {error && <ErrorState message={error} onRetry={refresh} />}
 
       {loading ? (
-        <div className="rounded-xl border border-border bg-white p-8 text-center text-sm text-ink-secondary">
-          Loading submissions...
-        </div>
+        <LoadingSkeleton rows={5} />
       ) : filtered.length === 0 ? (
-        <div className="rounded-xl border border-border bg-white p-8 text-center text-sm text-ink-secondary">
-          No listings match this filter.
-        </div>
-      ) : (
-        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
-          {/* Left Column */}
-          <div className="min-w-0 space-y-4">
-            {/* Compact Listing Summary Card */}
-            {selected && (
-              <motion.section
-                key={selected.id}
-                initial={{ opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.18 }}
-                className="rounded-xl border border-border bg-white p-5 space-y-4"
-              >
-                <div className="flex items-center justify-between gap-3">
-                  <StatusBadge status={selected.status} />
-                  <span className="rounded-full border border-border bg-surface-muted/60 px-2.5 py-0.5 text-[11px] font-semibold text-ink-secondary">
-                    DEMO · {selected.parking_type ?? "UNSPECIFIED"}
-                  </span>
-                </div>
-
-                <div className="flex flex-wrap items-start gap-4">
-                  {/* Clean uniform-stroke icon */}
-                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-border bg-surface-muted/70 text-ink-secondary">
-                    <CarFront className="h-5 w-5" strokeWidth={1.75} />
-                  </div>
-
-                  <div className="min-w-0 flex-1">
-                    <h2 className="font-sans text-lg font-semibold tracking-tight text-ink">
-                      {selected.title ?? "Untitled draft"}
-                    </h2>
-                    <p className="mt-1 text-sm text-ink-secondary">
-                      {selected.description ?? "No description provided."}
-                    </p>
-                    <div className="mt-2 flex items-center gap-1.5 text-xs font-medium text-ink-secondary">
-                      <MapPin className="h-3.5 w-3.5 text-ink-muted" />
-                      <span>{selected.locality ?? "No locality"}</span>
-                    </div>
-                  </div>
-
-                  <div className="shrink-0 text-right">
-                    <div className="font-heading text-2xl font-bold text-ink tabular-nums">
-                      {selected.hourly_rate_paise === null
-                        ? "—"
-                        : `₹${(selected.hourly_rate_paise / 100).toFixed(0)}`}
-                    </div>
-                    <div className="text-xs font-medium text-ink-muted">
-                      per hour
-                    </div>
-                  </div>
-                </div>
-              </motion.section>
-            )}
-
-            {/* Compact Details Row */}
-            {selected && (
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="rounded-xl border border-border bg-white p-4">
-                  <div className="text-[11px] font-semibold uppercase tracking-wide text-ink-muted">
-                    Dimensions & fit
-                  </div>
-                  <div className="mt-1.5 font-sans text-base font-semibold text-ink tabular-nums">
-                    {selected.length_m && selected.width_m
-                      ? `${selected.length_m}m × ${selected.width_m}m`
-                      : "Missing"}
-                  </div>
-                  <div className="mt-2 flex flex-wrap gap-1.5">
-                    {selected.vehicle_types.map((type) => (
-                      <span
-                        key={type}
-                        className="rounded-full border border-border bg-surface-muted/50 px-2.5 py-0.5 text-[11px] font-semibold text-ink-secondary"
-                      >
-                        {type}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="rounded-xl border border-border bg-white p-4">
-                  <div className="text-[11px] font-semibold uppercase tracking-wide text-ink-muted">
-                    Operating hours
-                  </div>
-                  <div className="mt-1.5 text-sm font-semibold leading-snug text-ink tabular-nums">
-                    {selected.hours
-                      .map(
-                        (h) =>
-                          `${weekdayLabels[h.weekday] ?? h.weekday} ${h.opens_at}–${h.closes_at}`,
-                      )
-                      .join(" · ") || "None"}
-                  </div>
-                  <div className="mt-1 text-xs text-ink-muted">
-                    {selected.time_zone}
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* Media Row */}
-            {selected && (
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="rounded-xl border border-border bg-white p-4">
-                  <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-ink-muted">
-                    <Image className="h-3.5 w-3.5" />
-                    Photos ({selected.photos.length}/5)
-                  </div>
-                  <ul className="mt-2 space-y-1 text-xs font-medium text-ink-secondary">
-                    {selected.photos.length === 0 ? (
-                      <li>No photos attached.</li>
-                    ) : (
-                      selected.photos.map((photo) => (
-                        <li key={photo.id} className="truncate">
-                          #{photo.display_order} ·{" "}
-                          {photo.storage_path.split("/").pop()}
-                        </li>
-                      ))
-                    )}
-                  </ul>
-                </div>
-
-                <div className="rounded-xl border border-border bg-white p-4">
-                  <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-ink-muted">
-                    <FileText className="h-3.5 w-3.5" />
-                    Attachment ({selected.documents.length})
-                  </div>
-                  <ul className="mt-2 space-y-2 text-xs text-ink-secondary">
-                    {selected.documents.length === 0 ? (
-                      <li>None attached.</li>
-                    ) : (
-                      selected.documents.map((doc) => (
-                        <li
-                          key={doc.id}
-                          className="flex flex-wrap items-center justify-between gap-2"
-                        >
-                          <span className="font-semibold text-ink">
-                            {doc.document_type} · {doc.review_status}
-                          </span>
-                          <div className="flex gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                handleDocumentReview(doc.id, "ACCEPT")
-                              }
-                              className="rounded-full bg-success-soft px-2.5 py-0.5 text-[11px] font-semibold text-success"
-                            >
-                              Accept
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                handleDocumentReview(doc.id, "REJECT")
-                              }
-                              className="rounded-full bg-error-soft px-2.5 py-0.5 text-[11px] font-semibold text-error"
-                            >
-                              Reject
-                            </button>
-                          </div>
-                        </li>
-                      ))
-                    )}
-                  </ul>
-                </div>
-              </div>
-            )}
-
-            {/* Queue list strip when there are multiple submissions */}
-            {filtered.length > 1 && (
-              <div className="flex flex-wrap gap-2 rounded-xl border border-border bg-white p-2.5">
-                {filtered.map((item) => {
-                  const isSelected = selected?.id === item.id;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => {
-                        setSelectedId(item.id);
-                        setReason("");
-                        setError(null);
-                        setNotice(null);
-                      }}
-                      className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
-                        isSelected
-                          ? "bg-ink text-white"
-                          : "bg-surface-muted text-ink-secondary hover:text-ink"
-                      }`}
-                    >
-                      {item.title ?? "Untitled draft"}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-
-          {/* Right Column: Compact Decision Panel */}
-          <aside className="rounded-xl border border-border bg-white p-5 space-y-4 lg:sticky lg:top-6">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="font-sans text-base font-semibold tracking-tight text-ink">
-                Review decision
-              </h2>
-              <span className="rounded-full border border-border bg-surface-muted/60 px-2.5 py-0.5 text-[11px] font-semibold text-ink-secondary">
-                {selected?.owner_name ?? "—"}
-              </span>
-            </div>
-
-            <p className="text-xs leading-relaxed text-ink-secondary">
-              Approval verifies completeness only and does not establish
-              property title.
-            </p>
-
-            {selected?.review_note && (
-              <div className="rounded-lg bg-surface-muted p-3 text-xs text-ink-secondary">
-                <strong className="text-ink">Last note:</strong>{" "}
-                {selected.review_note}
-              </div>
-            )}
-
-            <div>
-              <label
-                htmlFor="review-reason"
-                className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wide text-ink-muted"
-              >
-                Reason (required)
-              </label>
-              <textarea
-                id="review-reason"
-                rows={3}
-                value={reason}
-                onChange={(e) => setReason(e.target.value)}
-                placeholder="Write a clear reason for this decision..."
-                className="w-full resize-none rounded-lg border border-border bg-white p-3 text-sm text-ink outline-none transition placeholder:text-ink-muted focus:border-primary focus:ring-2 focus:ring-primary/15"
-              />
-            </div>
-
-            <div className="flex flex-col gap-2 pt-1">
+        <EmptyState
+          variant="queue"
+          title={
+            statusFilter === "ALL" && !effectiveQuery
+              ? "All caught up. New submissions will appear here."
+              : "No listings match this filter."
+          }
+          action={
+            statusFilter !== "ALL" || effectiveQuery ? (
               <button
                 type="button"
-                disabled={
-                  !selected || submitting || selected.status !== "PENDING"
-                }
-                onClick={() => handleReview("APPROVE")}
-                className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-lg bg-primary text-sm font-semibold text-white transition hover:bg-primary-pressed disabled:cursor-not-allowed disabled:bg-ink/10 disabled:text-ink-muted"
+                onClick={() => {
+                  setStatusFilter("ALL");
+                  if (onExternalQueryChange) onExternalQueryChange("");
+                  else setLocalQuery("");
+                }}
+                className="inline-flex h-9 items-center rounded-[8px] border border-control-border bg-surface px-4 text-sm font-medium text-ink-900 hover:bg-ground"
               >
-                <CheckCircle2 className="h-4 w-4" />
-                Approve
+                Show all submissions
               </button>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  disabled={
-                    !selected || submitting || selected.status !== "PENDING"
-                  }
-                  onClick={() => handleReview("REJECT")}
-                  className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-error-border bg-error-soft text-xs font-semibold text-error transition hover:bg-error-border/50 disabled:cursor-not-allowed disabled:border-border disabled:bg-ink/5 disabled:text-ink-muted"
-                >
-                  <AlertCircle className="h-3.5 w-3.5" />
-                  Reject
-                </button>
-                <button
-                  type="button"
-                  disabled={
-                    !selected ||
-                    submitting ||
-                    (selected.status !== "APPROVED" &&
-                      selected.status !== "PENDING")
-                  }
-                  onClick={handleSuspend}
-                  className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-border bg-white text-xs font-semibold text-ink transition hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  <ShieldAlert className="h-3.5 w-3.5" />
-                  Suspend listing
-                </button>
-              </div>
+            ) : undefined
+          }
+        />
+      ) : (
+        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px] min-[1440px]:grid-cols-[300px_minmax(0,1fr)_340px]">
+          {/* Queue selector (1024-1439px & <1024px) + 300px sidebar list (>=1440px) */}
+          <div className="lg:col-span-2 min-[1440px]:col-span-1">
+            {/* Compact selector below 1440px */}
+            <div className="rounded-xl border border-line bg-surface p-3 min-[1440px]:hidden">
+              <label
+                htmlFor="listing-selector"
+                className="mb-1.5 block text-[13px] font-medium text-ink-700"
+              >
+                Submission ({filtered.length})
+              </label>
+              <select
+                id="listing-selector"
+                value={selected?.id ?? ""}
+                onChange={(e) => selectListing(e.target.value)}
+                className="h-9 w-full rounded-[8px] border border-control-border bg-surface px-3 text-sm text-ink-900"
+              >
+                {filtered.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.title ?? "Untitled listing"} ·{" "}
+                    {item.locality ?? "No locality"}
+                  </option>
+                ))}
+              </select>
             </div>
-          </aside>
+
+            {/* 300px list at >=1440px */}
+            <div className="hidden divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface min-[1440px]:block">
+              <div className="border-b border-line px-4 py-3 text-[13px] font-medium text-ink-700">
+                Submissions ({filtered.length})
+              </div>
+              {filtered.map((item) => {
+                const isSelected = selected?.id === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => selectListing(item.id)}
+                    className={`flex w-full items-start gap-3 px-4 py-3 text-left transition ${
+                      isSelected ? "bg-blue-50" : "hover:bg-ground"
+                    }`}
+                  >
+                    <div className="mt-0.5 flex h-9 w-14 shrink-0 items-center justify-center rounded-[6px] border border-line bg-ground text-ink-500">
+                      <ImageIcon className="h-4 w-4" strokeWidth={1.75} />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-[15px] font-semibold leading-[22px] text-ink-900">
+                        {item.title ?? "Untitled listing"}
+                      </div>
+                      <div className="truncate text-xs text-ink-500">
+                        {item.locality ?? "No locality"}
+                      </div>
+                      <div className="mt-1.5 flex items-center justify-between gap-2">
+                        <StatusBadge status={item.status} />
+                        <span className="text-xs text-ink-500 tabular-nums">
+                          {formatWaitDuration(item.created_at)}
+                        </span>
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Middle Column: Evidence */}
+          {selected && (
+            <div className="min-w-0 space-y-4">
+              {/* Summary header panel */}
+              <section className="rounded-xl border border-line bg-surface p-5">
+                <div className="flex flex-wrap items-start justify-between gap-4">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <StatusBadge status={selected.status} />
+                      <span className="text-xs font-medium text-ink-500">
+                        {formatParkingType(selected.parking_type)}
+                      </span>
+                    </div>
+                    <h2 className="mt-2 font-heading text-xl font-bold text-ink-900">
+                      {selected.title ?? "Untitled listing"}
+                    </h2>
+                    <p className="mt-1 text-sm text-ink-700">
+                      {selected.description ?? "No description provided."}
+                    </p>
+                    <div className="mt-2 flex items-center gap-1.5 text-xs text-ink-500">
+                      <MapPin className="h-3.5 w-3.5" strokeWidth={1.75} />
+                      <span>{selected.locality ?? "Locality not set"}</span>
+                    </div>
+                  </div>
+                  <div className="shrink-0 text-right">
+                    <div className="font-heading text-2xl font-bold text-ink-900 tabular-nums">
+                      {selected.hourly_rate_paise === null
+                        ? "—"
+                        : formatMoney(selected.hourly_rate_paise)}
+                    </div>
+                    <div className="text-xs text-ink-500">per hour</div>
+                  </div>
+                </div>
+              </section>
+
+              {/* Photo grid */}
+              <section className="rounded-xl border border-line bg-surface p-4">
+                <div className="mb-3 flex items-center justify-between">
+                  <div className="flex items-center gap-1.5 text-[13px] font-medium text-ink-700">
+                    <ImageIcon
+                      className="h-4 w-4 text-ink-500"
+                      strokeWidth={1.75}
+                    />
+                    Photos ({selected.photos.length}/5)
+                  </div>
+                </div>
+                {selected.photos.length === 0 ? (
+                  <p className="text-sm text-ink-500">No photos attached.</p>
+                ) : (
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                    {selected.photos.map((photo) => (
+                      <PhotoThumbnail
+                        key={photo.id}
+                        photo={photo}
+                        onClick={() => setActivePhoto(photo)}
+                      />
+                    ))}
+                  </div>
+                )}
+              </section>
+
+              {/* Authority document */}
+              <section className="rounded-xl border border-line bg-surface p-4">
+                <div className="mb-3 flex items-center gap-1.5 text-[13px] font-medium text-ink-700">
+                  <FileText
+                    className="h-4 w-4 text-ink-500"
+                    strokeWidth={1.75}
+                  />
+                  Authority document ({selected.documents.length})
+                </div>
+                {selected.documents.length === 0 ? (
+                  <p className="text-sm text-ink-500">No document attached.</p>
+                ) : (
+                  <div className="divide-y divide-line">
+                    {selected.documents.map((doc) => {
+                      const hasViewed = Boolean(viewedDocIds[doc.id]);
+                      return (
+                        <div
+                          key={doc.id}
+                          className="flex flex-wrap items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0"
+                        >
+                          <div>
+                            <div className="text-sm font-medium text-ink-900">
+                              {formatDocumentType(doc.document_type)}
+                            </div>
+                            <div className="text-xs text-ink-500">
+                              Status: {formatDocReviewStatus(doc.review_status)}
+                            </div>
+                          </div>
+
+                          <div className="flex flex-col items-end gap-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setViewedDocIds((prev) => ({
+                                    ...prev,
+                                    [doc.id]: true,
+                                  }));
+                                  setActiveDoc(doc);
+                                }}
+                                className="inline-flex h-9 items-center gap-1.5 rounded-[8px] border border-control-border bg-surface px-3 text-sm font-medium text-ink-900 hover:bg-ground"
+                              >
+                                <Eye className="h-4 w-4" strokeWidth={1.75} />
+                                View document
+                              </button>
+                              <button
+                                type="button"
+                                disabled={!hasViewed}
+                                onClick={() =>
+                                  handleDocumentReview(doc.id, "ACCEPT")
+                                }
+                                className="inline-flex h-9 items-center rounded-[8px] border border-control-border bg-surface px-3 text-sm font-medium text-ink-900 hover:bg-ground disabled:cursor-not-allowed disabled:opacity-50"
+                              >
+                                Accept
+                              </button>
+                              <button
+                                type="button"
+                                disabled={!hasViewed}
+                                onClick={() =>
+                                  handleDocumentReview(doc.id, "REJECT")
+                                }
+                                className="inline-flex h-9 items-center rounded-[8px] border border-danger-fg bg-surface px-3 text-sm font-medium text-danger-fg hover:bg-danger-bg disabled:cursor-not-allowed disabled:opacity-50"
+                              >
+                                Reject
+                              </button>
+                            </div>
+                            {!hasViewed && (
+                              <span className="text-xs text-ink-500">
+                                Open and view the document before accepting.
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+
+              {/* Map pin | Bay plan */}
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                <MapPinCard
+                  latitude={selected.latitude}
+                  longitude={selected.longitude}
+                  locality={selected.locality}
+                />
+                <BayPlan
+                  lengthM={selected.length_m}
+                  widthM={selected.width_m}
+                  vehicleTypes={selected.vehicle_types}
+                />
+              </div>
+
+              {/* Weekly hours */}
+              <WeeklyHours hours={selected.hours} />
+            </div>
+          )}
+
+          {/* Right Column: Decision Panel */}
+          {selected && (
+            <aside className="sticky bottom-0 z-10 rounded-xl border border-line bg-surface p-5 space-y-4 lg:sticky lg:top-6 lg:bottom-auto">
+              <div className="flex items-center justify-between gap-2 border-b border-line pb-3">
+                <h2 className="font-heading text-[17px] font-semibold leading-6 text-ink-900">
+                  Review decision
+                </h2>
+                <span className="text-xs text-ink-500">
+                  {selected.owner_name ?? "Owner"}
+                </span>
+              </div>
+
+              {selected.review_note && (
+                <div className="rounded-[8px] border border-line bg-ground p-3 text-xs text-ink-700">
+                  <span className="font-semibold text-ink-900">
+                    Last note:{" "}
+                  </span>
+                  {selected.review_note}
+                </div>
+              )}
+
+              {selected.status === "PENDING" && (
+                <fieldset className="space-y-2.5">
+                  <legend className="text-[13px] font-medium text-ink-700">
+                    Verification checklist
+                  </legend>
+                  {CHECKLIST_ITEMS.map((item) => (
+                    <label
+                      key={item.id}
+                      className="flex cursor-pointer items-start gap-2.5 text-sm text-ink-900"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={Boolean(checks[item.id])}
+                        onChange={(e) =>
+                          setChecks((prev) => ({
+                            ...prev,
+                            [item.id]: e.target.checked,
+                          }))
+                        }
+                        className="mt-0.5 h-4 w-4 shrink-0 rounded border-control-border accent-blue-600"
+                      />
+                      <span>{item.label}</span>
+                    </label>
+                  ))}
+                </fieldset>
+              )}
+
+              {(selected.status === "PENDING" ||
+                selected.status === "APPROVED") && (
+                <div>
+                  <label
+                    htmlFor="review-reason"
+                    className="mb-1.5 block text-[13px] font-medium text-ink-700"
+                  >
+                    Reason (required)
+                  </label>
+                  <textarea
+                    id="review-reason"
+                    rows={3}
+                    value={reason}
+                    onChange={(e) => {
+                      setReason(e.target.value);
+                      if (reasonError) setReasonError(null);
+                    }}
+                    placeholder="Write a clear reason for this decision"
+                    className="w-full resize-none rounded-[8px] border border-control-border bg-surface p-3 text-sm text-ink-900 placeholder:text-ink-500"
+                  />
+                  {reasonError && (
+                    <p className="mt-1 text-xs font-medium text-danger-fg">
+                      {reasonError}
+                    </p>
+                  )}
+
+                  {selected.status === "PENDING" && (
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {REASON_CHIPS.map((chip) => (
+                        <button
+                          key={chip}
+                          type="button"
+                          onClick={() => {
+                            setReason(chip);
+                            setReasonError(null);
+                          }}
+                          className="rounded-[8px] border border-line bg-ground px-2.5 py-1 text-xs font-medium text-ink-700 hover:border-control-border hover:text-ink-900"
+                        >
+                          {chip}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {selected.status === "PENDING" && (
+                <div className="space-y-2 pt-1">
+                  <div>
+                    <button
+                      type="button"
+                      disabled={!allChecklistChecked || submitting}
+                      onClick={handleApprove}
+                      className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-[8px] bg-blue-600 px-4 text-sm font-medium text-surface transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      <CheckCircle2 className="h-4 w-4" strokeWidth={1.75} />
+                      Approve listing
+                    </button>
+                    {!allChecklistChecked && (
+                      <p className="mt-1 text-xs text-ink-500">
+                        Complete all 5 checklist items to approve.
+                      </p>
+                    )}
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={() => requestConfirm("REJECT")}
+                    className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-[8px] border border-danger-fg bg-surface px-4 text-sm font-medium text-danger-fg transition hover:bg-danger-bg disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    Reject listing
+                  </button>
+                </div>
+              )}
+
+              {selected.status === "APPROVED" && (
+                <div className="pt-1">
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={() => requestConfirm("SUSPEND")}
+                    className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-[8px] border border-danger-fg bg-surface px-4 text-sm font-medium text-danger-fg transition hover:bg-danger-bg disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <ShieldAlert className="h-4 w-4" strokeWidth={1.75} />
+                    Suspend listing
+                  </button>
+                </div>
+              )}
+
+              {(selected.status === "REJECTED" ||
+                selected.status === "SUSPENDED" ||
+                selected.status === "DRAFT") && (
+                <p className="text-xs text-ink-500">
+                  This listing is read-only in its current status.
+                </p>
+              )}
+            </aside>
+          )}
         </div>
       )}
+
+      {/* Full-screen Photo Lightbox */}
+      <AnimatePresence>
+        {activePhoto && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Photo viewer"
+            className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          >
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.14 }}
+              className="fixed inset-0 bg-ink-900/75"
+              onClick={() => setActivePhoto(null)}
+            />
+            <motion.div
+              initial={{ opacity: 0, scale: 0.98 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.98 }}
+              transition={{ duration: 0.14 }}
+              className="shadow-float relative z-10 w-full max-w-3xl overflow-hidden rounded-xl border border-line bg-surface"
+            >
+              <div className="flex items-center justify-between border-b border-line px-4 py-3">
+                <span className="text-sm font-medium text-ink-900">
+                  Photo {activePhoto.display_order}
+                </span>
+                <button
+                  type="button"
+                  aria-label="Close photo viewer"
+                  onClick={() => setActivePhoto(null)}
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-[8px] text-ink-500 hover:bg-ground hover:text-ink-900"
+                >
+                  <X className="h-4 w-4" strokeWidth={1.75} />
+                </button>
+              </div>
+              <div className="flex aspect-[16/10] w-full items-center justify-center bg-ground p-6">
+                <div className="text-center text-ink-700">
+                  <ImageIcon
+                    className="mx-auto mb-2 h-10 w-10 text-ink-500"
+                    strokeWidth={1.75}
+                  />
+                  <p className="text-sm font-medium text-ink-900">
+                    {activePhoto.storage_path.split("/").pop()}
+                  </p>
+                  <p className="mt-1 text-xs text-ink-500">
+                    Storage path: {activePhoto.storage_path}
+                  </p>
+                </div>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Document Viewer Modal */}
+      <AnimatePresence>
+        {activeDoc && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Document viewer"
+            className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          >
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.14 }}
+              className="fixed inset-0 bg-ink-900/50"
+              onClick={() => setActiveDoc(null)}
+            />
+            <motion.div
+              initial={{ opacity: 0, scale: 0.98 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.98 }}
+              transition={{ duration: 0.14 }}
+              className="shadow-float relative z-10 w-full max-w-2xl overflow-hidden rounded-xl border border-line bg-surface"
+            >
+              <div className="flex items-center justify-between border-b border-line px-5 py-3.5">
+                <div>
+                  <h2 className="font-heading text-[17px] font-semibold text-ink-900">
+                    {formatDocumentType(activeDoc.document_type)}
+                  </h2>
+                  <p className="text-xs text-ink-500">
+                    {activeDoc.storage_path.split("/").pop()}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  aria-label="Close document viewer"
+                  onClick={() => setActiveDoc(null)}
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-[8px] text-ink-500 hover:bg-ground hover:text-ink-900"
+                >
+                  <X className="h-4 w-4" strokeWidth={1.75} />
+                </button>
+              </div>
+              <div className="flex min-h-[280px] flex-col items-center justify-center bg-ground p-8 text-center">
+                <FileText
+                  className="mb-3 h-10 w-10 text-blue-600"
+                  strokeWidth={1.75}
+                />
+                <p className="text-sm font-medium text-ink-900">
+                  {activeDoc.storage_path.split("/").pop()}
+                </p>
+                <p className="mt-1 text-xs text-ink-500">
+                  Status: {formatDocReviewStatus(activeDoc.review_status)}
+                </p>
+              </div>
+              <div className="flex justify-end gap-2 border-t border-line px-5 py-3">
+                <button
+                  type="button"
+                  onClick={() => setActiveDoc(null)}
+                  className="inline-flex h-9 items-center rounded-[8px] border border-control-border bg-surface px-4 text-sm font-medium text-ink-900 hover:bg-ground"
+                >
+                  Close
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Confirm Dialog for Reject / Suspend */}
+      <ConfirmDialog
+        open={confirmAction !== null}
+        title={
+          confirmAction === "REJECT"
+            ? `Reject ${selected?.title ?? "listing"}?`
+            : `Suspend ${selected?.title ?? "listing"}?`
+        }
+        description={
+          confirmAction === "REJECT"
+            ? "The listing will be rejected and remain inactive."
+            : "The listing will be suspended. Existing reservations are not cancelled automatically."
+        }
+        confirmLabel={
+          confirmAction === "REJECT" ? "Reject listing" : "Suspend listing"
+        }
+        submitting={submitting}
+        onConfirm={handleConfirmedAction}
+        onCancel={() => setConfirmAction(null)}
+      />
     </div>
   );
 }

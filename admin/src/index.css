@@ -1,54 +1,81 @@
 @import "tailwindcss";
 
+:root {
+  --blue-700: #16208a;       /* hover, pressed */
+  --blue-600: #1f2bac;       /* logo blue: primary button, links, focus */
+  --blue-50: #eceefb;        /* selected row, active nav */
+
+  --ink-900: #10162f;        /* headings, body */
+  --ink-700: #4a5170;        /* secondary text */
+  --ink-500: #646b87;        /* meta text */
+
+  --ground: #f4f5f8;         /* page background */
+  --surface: #ffffff;        /* sidebar, panels, tables */
+  --line: #e2e4ec;           /* dividers, panel borders */
+  --control-border: #8a8fa8; /* inputs, checkboxes */
+
+  --marking: #f5b700;        /* bay lines and overtime only; never as text */
+
+  --pending-bg: #fff1d6;
+  --pending-fg: #8a4b00;
+  --success-bg: #dff4ea;
+  --success-fg: #0b6b45;
+  --danger-bg: #fde8e6;
+  --danger-fg: #b42318;
+  --neutral-bg: #eceef3;
+  --neutral-fg: #4a5170;
+  --suspended-bg: #3a2a55;
+  --suspended-fg: #ffffff;
+
+  --shadow-float: 0 12px 32px -8px rgba(16, 22, 47, 0.14), 0 4px 12px -4px rgba(16, 22, 47, 0.08);
+}
+
 @theme {
-  --color-primary: #175cd3;
-  --color-primary-pressed: #154eb3;
-  --color-primary-soft: #eff4ff;
-  --color-primary-border: #b2ccff;
+  --color-blue-700: var(--blue-700);
+  --color-blue-600: var(--blue-600);
+  --color-blue-50: var(--blue-50);
 
-  --color-sidebar: #f6f7f9;
-  --color-sidebar-active: #e7eaf0;
-  --color-background: #f6f7f9;
-  --color-surface: #ffffff;
-  --color-surface-solid: #ffffff;
-  --color-surface-muted: #f3f4f6;
+  --color-ink-900: var(--ink-900);
+  --color-ink-700: var(--ink-700);
+  --color-ink-500: var(--ink-500);
 
-  --color-ink: #111827;
-  --color-ink-secondary: #4b5563;
-  --color-ink-muted: #6b7280;
+  --color-ground: var(--ground);
+  --color-surface: var(--surface);
+  --color-line: var(--line);
+  --color-control-border: var(--control-border);
 
-  --color-border: #e5e7eb;
-  --color-border-strong: #d1d5db;
+  --color-marking: var(--marking);
 
-  --color-success: #059669;
-  --color-success-soft: #ecfdf5;
-  --color-success-border: #a7f3d0;
+  --color-pending-bg: var(--pending-bg);
+  --color-pending-fg: var(--pending-fg);
+  --color-success-bg: var(--success-bg);
+  --color-success-fg: var(--success-fg);
+  --color-danger-bg: var(--danger-bg);
+  --color-danger-fg: var(--danger-fg);
+  --color-neutral-bg: var(--neutral-bg);
+  --color-neutral-fg: var(--neutral-fg);
+  --color-suspended-bg: var(--suspended-bg);
+  --color-suspended-fg: var(--suspended-fg);
 
-  --color-pending: #d97706;
-  --color-pending-soft: #fffbeb;
-  --color-pending-border: #fde68a;
-
-  --color-error: #dc2626;
-  --color-error-soft: #fef2f2;
-  --color-error-border: #fecaca;
-
-  --font-heading: "Plus Jakarta Sans", "Inter", system-ui, sans-serif;
-  --font-sans: "Inter", system-ui, -apple-system, sans-serif;
+  --font-heading: "Overpass", "IBM Plex Sans", system-ui, sans-serif;
+  --font-sans: "IBM Plex Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
 }
 
 @layer base {
   html {
     font-family: var(--font-sans);
-    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
 
   body {
     font-family: var(--font-sans);
-    background-color: #ffffff;
-    color: var(--color-ink);
+    background-color: var(--ground);
+    color: var(--ink-900);
     min-height: 100vh;
+    font-size: 14px;
+    line-height: 20px;
   }
 
   button,
@@ -58,18 +85,43 @@
     font-family: inherit;
   }
 
-  h1 {
-    font-family: var(--font-heading);
-    letter-spacing: -0.025em;
-  }
-
+  h1,
   h2,
   h3 {
     font-family: var(--font-heading);
-    letter-spacing: -0.015em;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--blue-600);
+    outline-offset: 2px;
   }
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+.plate {
+  display: inline-flex;
+  align-items: stretch;
+  border: 1.5px solid var(--ink-900);
+  border-radius: 4px;
+  overflow: hidden;
+  background: var(--surface);
+  color: var(--ink-900);
+  font: 500 13px/22px var(--font-mono);
+  padding-right: 6px;
+}
+
+.plate i {
+  font: 600 8px/22px var(--font-sans);
+  font-style: normal;
+  background: var(--blue-600);
+  color: var(--surface);
+  padding: 0 3px;
+  margin-right: 6px;
+}
+
+.shadow-float {
+  box-shadow: var(--shadow-float);
 }

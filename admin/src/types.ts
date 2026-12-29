@@ -5,6 +5,15 @@ export type ListingStatus =
   | "REJECTED"
   | "SUSPENDED";
 
+export type BookingStatus =
+  | "CONFIRMED"
+  | "CHECKED_IN"
+  | "OVERTIME"
+  | "COMPLETED"
+  | "CANCELLED";
+
+export type ReportStatus = "OPEN" | "RESOLVED";
+
 export interface ListingHour {
   weekday: number;
   opens_at: string;
@@ -54,6 +63,23 @@ export interface AdminListing {
   hours: ListingHour[];
   photos: ListingPhoto[];
   documents: ListingDocument[];
+}
+
+export interface DemoBooking {
+  id: string;
+  listing: string;
+  vehicle: string;
+  plate_number?: string;
+  amount_paise: number;
+  status: BookingStatus;
+}
+
+export interface DemoReport {
+  id: string;
+  listing_title: string;
+  reason: string;
+  status: ReportStatus;
+  resolution_note?: string;
 }
 
 export interface AdminApi {
