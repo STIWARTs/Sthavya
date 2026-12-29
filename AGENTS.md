@@ -17,7 +17,7 @@ Create directories as their milestones require them. Keep generated platform fil
 
 ## Design
 
-Follow [the UI/UX design guide](docs/UI_UX_DESIGN_GUIDE.md) for mobile and admin screens. Use its shared tokens, accessible components and realistic demo states. Review screen behavior against the documented user journeys.
+Before creating or editing any mobile or admin screen, read [the UI/UX design guide](docs/UI_UX_DESIGN_GUIDE.md) and **ADR 08** in [docs/DECISIONS.md](docs/DECISIONS.md). Use explicit STHAVYA tokens (`SthavyaTheme` in Flutter, `@theme` Tailwind CSS v4 variables in admin)—never bare `ColorScheme.fromSeed(...)` alone. Reuse the shared UI components, uniform stroke icons (`lucide_icons_flutter` / `lucide-react`), `flutter_svg` graphics, `skeletonizer` loading placeholders, `Plus Jakarta Sans` + `Inter` typography (with `tabular-nums` for prices/times/distances), and reduced-motion-safe animations (`flutter_animate` on mobile, `motion` on web admin). Keep `DEMO` labels, realistic states, and WCAG AA accessibility intact. Review screen behavior against the documented user journeys.
 
 ## Conventions
 

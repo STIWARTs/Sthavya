@@ -2,6 +2,14 @@
 
 STHAVYA is an Android-first demo parking marketplace built from the approved M01 foundation.
 
+## Design system & docs
+
+Before changing any mobile or admin UI, read:
+
+- [UI/UX Design Guide](docs/UI_UX_DESIGN_GUIDE.md) — visual tokens, typography, spacing, motion, SVG assets, component blueprints and screen flows.
+- [Architecture Decisions](docs/DECISIONS.md) — ADR 08 locks the shared UI stack: Flutter (`material_ui` + `SthavyaTheme` + `lucide_icons_flutter` + `flutter_animate` + `flutter_svg` + `skeletonizer` + `google_fonts`) and React admin (Tailwind CSS v4 + `shadcn/ui` + `lucide-react` + `motion` + TanStack Table + React Hook Form + Zod + Recharts).
+- [Architecture](docs/ARCHITECTURE.md) and [Implementation Plan](docs/IMPLEMENTATION_PLAN.md).
+
 ## Prerequisites
 
 - Flutter 3.50.4 stable with bundled Dart 3.14.4

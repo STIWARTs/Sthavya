@@ -43,7 +43,7 @@ The API uses storage metadata for review operations. The clients handle file tra
 
 ## Design reference
 
-Use [the UI/UX design guide](UI_UX_DESIGN_GUIDE.md) for shared visual tokens, navigation, screen states and accessibility.
+Read [the UI/UX design guide](UI_UX_DESIGN_GUIDE.md) and **ADR 08** in [DECISIONS.md](DECISIONS.md) before modifying any screen. Shared Flutter design tokens live in `mobile/lib/app/theme/sthavya_theme.dart`, reusable components in `mobile/lib/app/widgets/`, and vector assets in `mobile/assets/svg/`. The React admin (M07+) mirrors those tokens with Tailwind CSS v4, `shadcn/ui`, `lucide-react` and `motion`.
 
 ## Application structure
 

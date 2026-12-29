@@ -74,6 +74,15 @@ Use Node 24.24.0 LTS for the admin. The checked candidate set is React and React
 
 Use PostgreSQL 17, the Supabase CLI and local container runtime. Record the exact CLI version used when bootstrapping. Commit application lockfiles once generated. Recheck compatibility when upgrading.
 
+## ADR 08 — UI component system, icons, typography and motion
+
+To deliver a polished, modern UI instead of unstyled default scaffolds, standardize on one cohesive design-token and component stack across both clients:
+
+- **Android (Flutter):** Explicit `SthavyaTheme` tokens over `material_ui` (never `ColorScheme.fromSeed` alone, which desaturates `#175CD3`). Recommended UI packages to adopt (after verifying compatibility with Flutter 3.50.4 / Dart 3.14.4 when added): `lucide_icons_flutter` (uniform stroke icons), `flutter_animate` (declarative micro-interactions honoring `MediaQuery.disableAnimations`), `flutter_svg` (crisp brand marks and empty-state vectors), `skeletonizer` (layout-matched shimmer loading), and `google_fonts` (or bundled `Plus Jakarta Sans` / `Inter` `.ttf` assets for offline demos). Optionally adopt **one** modern widget kit (`forui` or `shadcn_ui`) for cohesive inputs, search bars, sheets, steppers and cards—do not mix multiple competing kits. Use `lottie` or `rive` sparingly only for lightweight success/empty-state graphics. Keep `ChangeNotifier` and constructor injection (ADR 02); do not add heavy state frameworks or code generation.
+- **Admin web (React + TypeScript + Vite):** Use Tailwind CSS v4 (`@theme` tokens matching mobile), `shadcn/ui` (Radix UI accessible components owned in `src/components/ui/`), `lucide-react` (matching mobile icons), `motion` (formerly Framer Motion, honoring `prefers-reduced-motion`), TanStack Table for queues/tables, React Hook Form + Zod for forms, and Recharts for overview visualizations.
+
+This ADR replaces plain-default styling assumptions while preserving accessibility, text scaling, reduced-motion support and honest `DEMO` labelling.
+
 Sources checked on 2026-12-29
 
 - [Flutter release archive](https://docs.flutter.dev/install/archive)
