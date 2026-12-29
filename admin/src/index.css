@@ -5,30 +5,31 @@
   --color-primary-pressed: #154eb3;
   --color-primary-soft: #eff4ff;
   --color-primary-border: #b2ccff;
-  --color-accent: #0ea5e9;
+  --color-accent: #14b8a6;
 
-  --color-background: #f8fafc;
-  --color-surface: #ffffff;
-  --color-surface-muted: #f1f5f9;
+  --color-background: #dde3ea;
+  --color-surface: rgba(255, 255, 255, 0.78);
+  --color-surface-solid: #ffffff;
+  --color-surface-muted: rgba(255, 255, 255, 0.45);
 
   --color-ink: #0f172a;
-  --color-ink-secondary: #475569;
-  --color-ink-muted: #64748b;
+  --color-ink-secondary: #334155;
+  --color-ink-muted: #475569;
 
-  --color-border: #e2e8f0;
-  --color-border-strong: #cbd5e1;
+  --color-border: rgba(255, 255, 255, 0.55);
+  --color-border-strong: rgba(15, 23, 42, 0.14);
 
   --color-success: #067647;
-  --color-success-soft: #ecfdf3;
-  --color-success-border: #abefc6;
+  --color-success-soft: rgba(236, 253, 243, 0.9);
+  --color-success-border: rgba(6, 118, 71, 0.25);
 
   --color-pending: #b54708;
-  --color-pending-soft: #fffaeb;
-  --color-pending-border: #fedf89;
+  --color-pending-soft: rgba(255, 250, 235, 0.92);
+  --color-pending-border: rgba(181, 71, 8, 0.25);
 
   --color-error: #b42318;
-  --color-error-soft: #fef3f2;
-  --color-error-border: #fecdca;
+  --color-error-soft: rgba(254, 243, 242, 0.92);
+  --color-error-border: rgba(180, 35, 24, 0.25);
 
   --font-heading: "Plus Jakarta Sans", "Inter", system-ui, sans-serif;
   --font-sans: "Inter", system-ui, -apple-system, sans-serif;
@@ -37,8 +38,15 @@
 @layer base {
   body {
     font-family: var(--font-sans);
-    background-color: var(--color-background);
     color: var(--color-ink);
+    min-height: 100vh;
+    background-color: #cbd5e1;
+    background-image:
+      radial-gradient(at 14% 18%, rgba(226, 232, 240, 0.95) 0px, transparent 52%),
+      radial-gradient(at 86% 12%, rgba(186, 230, 253, 0.65) 0px, transparent 48%),
+      radial-gradient(at 78% 84%, rgba(153, 246, 228, 0.35) 0px, transparent 46%),
+      radial-gradient(at 18% 88%, rgba(148, 163, 184, 0.45) 0px, transparent 55%);
+    background-attachment: fixed;
   }
 
   h1,
@@ -47,6 +55,30 @@
     font-family: var(--font-heading);
     letter-spacing: -0.02em;
   }
+}
+
+.spatial-pill {
+  background: rgba(51, 65, 85, 0.56);
+  backdrop-filter: blur(24px) saturate(140%);
+  -webkit-backdrop-filter: blur(24px) saturate(140%);
+  border: 1px solid rgba(255, 255, 255, 0.26);
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.16);
+}
+
+.spatial-frame {
+  background: rgba(248, 250, 252, 0.64);
+  backdrop-filter: blur(32px) saturate(140%);
+  -webkit-backdrop-filter: blur(32px) saturate(140%);
+  border: 1px solid rgba(255, 255, 255, 0.65);
+  box-shadow: 0 24px 64px rgba(15, 23, 42, 0.14);
+}
+
+.spatial-tile {
+  background: rgba(255, 255, 255, 0.68);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.05);
 }
 
 .tabular-nums {
