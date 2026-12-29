@@ -5,6 +5,8 @@ import 'package:sthavya_mobile/app/theme/sthavya_theme.dart';
 import 'package:sthavya_mobile/app/widgets/sthavya_widgets.dart';
 import 'package:sthavya_mobile/features/auth/domain/auth_account.dart';
 import 'package:sthavya_mobile/features/auth/presentation/auth_view_model.dart';
+import 'package:sthavya_mobile/features/bookings/data/booking_repository.dart';
+import 'package:sthavya_mobile/features/bookings/presentation/driver_bookings_screen.dart';
 import 'package:sthavya_mobile/features/discovery/data/discovery_repository.dart';
 import 'package:sthavya_mobile/features/discovery/presentation/discovery_screen.dart';
 import 'package:sthavya_mobile/features/listings/data/listing_draft_repository.dart';
@@ -17,6 +19,7 @@ class HomeScreen extends StatefulWidget {
     required this.viewModel,
     required this.listingDraftRepository,
     this.discoveryRepository,
+    this.bookingRepository,
     super.key,
   });
 
@@ -24,6 +27,7 @@ class HomeScreen extends StatefulWidget {
   final AuthViewModel viewModel;
   final ListingDraftRepository listingDraftRepository;
   final DiscoveryRepository? discoveryRepository;
+  final BookingRepository? bookingRepository;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -163,22 +167,6 @@ class _HomeScreenState extends State<HomeScreen> {
   }) {
     if (!isDriverView) {
       if (_selectedTab == 2) {
-        if (widget.discoveryRepository case final discoveryRepo?) {
-          return DiscoveryScreen(
-            fullName: widget.account.fullName,
-            repository: discoveryRepo,
-            isOwner: isOwner,
-            errorBanner: widget.viewModel.errorMessage,
-            noticeBanner: widget.viewModel.noticeMessage,
-            onSwitchToOwner: isOwner
-                ? () => setState(() {
-                    _driverMode = false;
-                    _selectedTab = 0;
-                  })
-                : null,
-          );
-        }
-
         return ListView(
           padding: const EdgeInsets.all(SthavyaSpacing.lg),
           children: [
@@ -215,22 +203,9 @@ class _HomeScreenState extends State<HomeScreen> {
     }
 
     if (_selectedTab == 1) {
-      if (widget.discoveryRepository case final discoveryRepo?) {
-        return DiscoveryScreen(
-          fullName: widget.account.fullName,
-          repository: discoveryRepo,
-          isOwner: isOwner,
-          errorBanner: widget.viewModel.errorMessage,
-          noticeBanner: widget.viewModel.noticeMessage,
-          onSwitchToOwner: isOwner
-              ? () => setState(() {
-                  _driverMode = false;
-                  _selectedTab = 0;
-                })
-              : null,
-        );
+      if (widget.bookingRepository case final bookingRepo?) {
+        return DriverBookingsScreen(repository: bookingRepo);
       }
-
       return ListView(
         padding: const EdgeInsets.all(SthavyaSpacing.lg),
         children: [
@@ -246,8 +221,7 @@ class _HomeScreenState extends State<HomeScreen> {
           const SizedBox(height: SthavyaSpacing.xl),
           const SthavyaEmptyState(
             title: 'No bookings yet',
-            description:
-                'Search and booking confirmation arrive in M09 and M11.',
+            description: 'Search Raipur DEMO bays to reserve a slot.',
           ),
         ],
       );
@@ -257,6 +231,7 @@ class _HomeScreenState extends State<HomeScreen> {
       return DiscoveryScreen(
         fullName: widget.account.fullName,
         repository: discoveryRepo,
+        bookingRepository: widget.bookingRepository,
         isOwner: isOwner,
         errorBanner: widget.viewModel.errorMessage,
         noticeBanner: widget.viewModel.noticeMessage,
@@ -310,23 +285,6 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
           ],
         ).sthavyaFadeSlide(context),
-        const SizedBox(height: SthavyaSpacing.lg),
-        SthavyaSearchBar(
-          hintText: 'Where do you want to park?',
-          readOnly: true,
-          onFilterTap: () {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('Discovery filters arrive in M09.')),
-            );
-          },
-          onTap: () {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text('Destination search and live map arrive in M09.'),
-              ),
-            );
-          },
-        ).sthavyaFadeSlide(context, delay: const Duration(milliseconds: 50)),
         const SizedBox(height: SthavyaSpacing.lg),
         const SthavyaEmptyState(
           title: 'Find parking near you',
