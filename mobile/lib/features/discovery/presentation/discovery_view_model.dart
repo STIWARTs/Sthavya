@@ -16,7 +16,7 @@ class DiscoveryViewModel extends ChangeNotifier {
   DiscoveryQuery query;
   List<DiscoveryListing> results = const [];
   bool isLoading = false;
-  bool isMapView = false;
+  bool isMapView = true;
   String? selectedListingId;
   String? errorMessage;
   bool hasSearched = false;
@@ -47,9 +47,16 @@ class DiscoveryViewModel extends ChangeNotifier {
   }
 
   void selectLocation(double latitude, double longitude) {
+    selectPlace(
+      'Pin (${latitude.toStringAsFixed(4)}, ${longitude.toStringAsFixed(4)})',
+      latitude,
+      longitude,
+    );
+  }
+
+  void selectPlace(String label, double latitude, double longitude) {
     query = query.copyWith(
-      destinationLabel:
-          'Pin (${latitude.toStringAsFixed(4)}, ${longitude.toStringAsFixed(4)})',
+      destinationLabel: label,
       latitude: latitude,
       longitude: longitude,
     );

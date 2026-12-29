@@ -40,16 +40,16 @@ dependencies:
   google_fonts: ^9.0.0
   image_picker: ^1.2.4
   qr_flutter: ^4.1.0
-  flutter_map: ^8.4.0
-  latlong2: ^0.10.1
+  maplibre_gl: ^0.28.2
+  geolocator: ^14.0.2
+  shared_preferences: ^2.5.3
+  http: ^1.6.0
 
 dev_dependencies:
   integration_test:
     sdk: flutter
   flutter_test:
     sdk: flutter
-  http: ^1.7.0
-
   # The "flutter_lints" package below contains a set of recommended lints to
   # encourage good coding practices. The lint set provided by the package is
   # activated in the `analysis_options.yaml` file located at the root of your
