@@ -5,18 +5,21 @@ import 'package:sthavya_mobile/features/auth/data/auth_repository.dart';
 import 'package:sthavya_mobile/features/auth/presentation/auth_screen.dart';
 import 'package:sthavya_mobile/features/auth/presentation/auth_view_model.dart';
 import 'package:sthavya_mobile/features/auth/presentation/password_update_screen.dart';
+import 'package:sthavya_mobile/features/discovery/data/discovery_repository.dart';
 import 'package:sthavya_mobile/features/listings/data/listing_draft_repository.dart';
 
 class SthavyaApp extends StatefulWidget {
   const SthavyaApp({
     required this.authRepository,
     required this.listingDraftRepository,
+    this.discoveryRepository,
     this.useSystemFont = false,
     super.key,
   });
 
   final AuthRepository authRepository;
   final ListingDraftRepository listingDraftRepository;
+  final DiscoveryRepository? discoveryRepository;
   final bool useSystemFont;
 
   @override
@@ -61,6 +64,7 @@ class _SthavyaAppState extends State<SthavyaApp> {
               account: account,
               viewModel: _viewModel,
               listingDraftRepository: widget.listingDraftRepository,
+              discoveryRepository: widget.discoveryRepository,
             );
           }
           return AuthScreen(viewModel: _viewModel);

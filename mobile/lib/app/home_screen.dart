@@ -5,6 +5,8 @@ import 'package:sthavya_mobile/app/theme/sthavya_theme.dart';
 import 'package:sthavya_mobile/app/widgets/sthavya_widgets.dart';
 import 'package:sthavya_mobile/features/auth/domain/auth_account.dart';
 import 'package:sthavya_mobile/features/auth/presentation/auth_view_model.dart';
+import 'package:sthavya_mobile/features/discovery/data/discovery_repository.dart';
+import 'package:sthavya_mobile/features/discovery/presentation/discovery_screen.dart';
 import 'package:sthavya_mobile/features/listings/data/listing_draft_repository.dart';
 import 'package:sthavya_mobile/features/listings/presentation/owner_listings_section.dart';
 import 'package:sthavya_mobile/features/profile/presentation/profile_screen.dart';
@@ -14,12 +16,14 @@ class HomeScreen extends StatefulWidget {
     required this.account,
     required this.viewModel,
     required this.listingDraftRepository,
+    this.discoveryRepository,
     super.key,
   });
 
   final AuthAccount account;
   final AuthViewModel viewModel;
   final ListingDraftRepository listingDraftRepository;
+  final DiscoveryRepository? discoveryRepository;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -159,6 +163,22 @@ class _HomeScreenState extends State<HomeScreen> {
   }) {
     if (!isDriverView) {
       if (_selectedTab == 2) {
+        if (widget.discoveryRepository case final discoveryRepo?) {
+          return DiscoveryScreen(
+            fullName: widget.account.fullName,
+            repository: discoveryRepo,
+            isOwner: isOwner,
+            errorBanner: widget.viewModel.errorMessage,
+            noticeBanner: widget.viewModel.noticeMessage,
+            onSwitchToOwner: isOwner
+                ? () => setState(() {
+                    _driverMode = false;
+                    _selectedTab = 0;
+                  })
+                : null,
+          );
+        }
+
         return ListView(
           padding: const EdgeInsets.all(SthavyaSpacing.lg),
           children: [
@@ -195,6 +215,22 @@ class _HomeScreenState extends State<HomeScreen> {
     }
 
     if (_selectedTab == 1) {
+      if (widget.discoveryRepository case final discoveryRepo?) {
+        return DiscoveryScreen(
+          fullName: widget.account.fullName,
+          repository: discoveryRepo,
+          isOwner: isOwner,
+          errorBanner: widget.viewModel.errorMessage,
+          noticeBanner: widget.viewModel.noticeMessage,
+          onSwitchToOwner: isOwner
+              ? () => setState(() {
+                  _driverMode = false;
+                  _selectedTab = 0;
+                })
+              : null,
+        );
+      }
+
       return ListView(
         padding: const EdgeInsets.all(SthavyaSpacing.lg),
         children: [
@@ -214,6 +250,22 @@ class _HomeScreenState extends State<HomeScreen> {
                 'Search and booking confirmation arrive in M09 and M11.',
           ),
         ],
+      );
+    }
+
+    if (widget.discoveryRepository case final discoveryRepo?) {
+      return DiscoveryScreen(
+        fullName: widget.account.fullName,
+        repository: discoveryRepo,
+        isOwner: isOwner,
+        errorBanner: widget.viewModel.errorMessage,
+        noticeBanner: widget.viewModel.noticeMessage,
+        onSwitchToOwner: isOwner
+            ? () => setState(() {
+                _driverMode = false;
+                _selectedTab = 0;
+              })
+            : null,
       );
     }
 
