@@ -1,6 +1,6 @@
 # Database schema and booking lifecycle
 
-This is the target PostgreSQL design for implementation through ordered Supabase migrations. Names and status values below are the contract. It is a design, not an applied migration. IDs are UUIDs, instants are timestamptz, monetary amounts are integer paise, and dates for weekly hours are interpreted in the listing time zone.
+This document defines the PostgreSQL contract implemented through ordered Supabase migrations. M02 implements profiles and listings; M03 adds the shared schedule, bookings, and transactional schedule operations. Later milestone tables and operations remain planned. IDs are UUIDs, instants are timestamptz, monetary amounts are integer paise, and dates for weekly hours are interpreted in the listing time zone.
 
 ## Tables
 
@@ -51,6 +51,12 @@ All listing changes and schedule mutations use a single database transaction and
 For booking creation, check an existing (driver_id, request_id) first. Replay the original booking if the normalized request matches. Return a conflict for a different request using that ID. Then lock the listing and repeat the request-ID lookup before validating the current status, active flag, future start, vehicle, hours and minimum duration. Calculate the amount from the current rate. Compare the submitted expected amount and return PRICE_CHANGED if it differs. Insert the schedule entry and booking atomically. Map an exclusion violation to HTTP 409 SLOT_UNAVAILABLE. If concurrent requests hit the unique request ID constraint, retry the lookup in a new transaction and apply the same replay comparison.
 
 For a block, lock the listing and insert a BLOCK entry. Conflicting live entries return 409. For block removal, lock the listing and release the matching block. Listing edits, approval, pause and suspension take the same lock, so booking validation cannot race a listing change.
+
+## M03 database operations
+
+The M03 migration provides `create_booking`, `create_listing_block`, `release_listing_block`, and driver-owned `cancel_booking` functions. Each schedule mutation locks the listing row before validating or writing schedule state. The partial GiST exclusion constraint arbitrates all live booking/block overlaps; the functions surface those conflicts as `SLOT_UNAVAILABLE`. Booking creation checks request replay before and after the listing lock, validates the local-day hours, supported vehicle, minimum duration, future start, listing state, and expected price, then inserts the schedule entry and booking in one transaction. Cancellation releases the schedule entry in the same transaction as the booking status change.
+
+Deferred constraint triggers require every BOOKING schedule entry to have exactly one booking at commit, prevent a driver from booking their own listing, and require cancellation status and schedule release state to agree. The database functions are executable only by `service_role`; the API must authenticate the caller and pass the verified actor ID rather than trusting a client-supplied identity. The M03 `cancel_booking` function supports a driver's cancellation before the reservation starts; administrator cancellation and check-in/checkout remain later API work.
 
 ## Time and availability
 
