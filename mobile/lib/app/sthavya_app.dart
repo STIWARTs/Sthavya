@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:sthavya_mobile/app/home_screen.dart';
+import 'package:sthavya_mobile/app/theme/sthavya_theme.dart';
 import 'package:sthavya_mobile/features/auth/data/auth_repository.dart';
 import 'package:sthavya_mobile/features/auth/presentation/auth_screen.dart';
 import 'package:sthavya_mobile/features/auth/presentation/auth_view_model.dart';
@@ -10,11 +11,13 @@ class SthavyaApp extends StatefulWidget {
   const SthavyaApp({
     required this.authRepository,
     required this.listingDraftRepository,
+    this.useSystemFont = false,
     super.key,
   });
 
   final AuthRepository authRepository;
   final ListingDraftRepository listingDraftRepository;
+  final bool useSystemFont;
 
   @override
   State<SthavyaApp> createState() => _SthavyaAppState();
@@ -39,10 +42,8 @@ class _SthavyaAppState extends State<SthavyaApp> {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'STHAVYA',
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF175CD3)),
-        useMaterial3: true,
-      ),
+      debugShowCheckedModeBanner: false,
+      theme: SthavyaTheme.light(useSystemFont: widget.useSystemFont),
       home: AnimatedBuilder(
         animation: _viewModel,
         builder: (context, _) {
