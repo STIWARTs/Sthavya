@@ -45,3 +45,13 @@ supabase test db
 ```
 
 The local database uses PostgreSQL 17. The reset command recreates the local database and reloads the `DEMO` seed records; do not use it against production. Stop the local stack when finished with `supabase stop`.
+
+### Schedule concurrency check (M03)
+
+With the local database running, execute the independent-session booking-versus-block race:
+
+```bash
+bash supabase/tests/concurrency/block_booking_race.sh
+```
+
+The test creates and removes its own synthetic fixture records. It expects exactly one write to succeed and the competing write to return `SLOT_UNAVAILABLE`.
