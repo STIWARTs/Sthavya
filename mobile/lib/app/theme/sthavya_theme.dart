@@ -8,16 +8,16 @@ abstract final class SthavyaColors {
   static const primaryBorder = Color(0xFFB2CCFF);
   static const accent = Color(0xFF0EA5E9);
 
-  static const background = Color(0xFFF8FAFC);
+  static const background = Color(0xFFF6F7F9);
   static const surface = Color(0xFFFFFFFF);
-  static const surfaceMuted = Color(0xFFF1F5F9);
+  static const surfaceMuted = Color(0xFFF3F4F6);
 
-  static const text = Color(0xFF0F172A);
-  static const textSecondary = Color(0xFF475569);
-  static const textMuted = Color(0xFF64748B);
+  static const text = Color(0xFF111827);
+  static const textSecondary = Color(0xFF4B5563);
+  static const textMuted = Color(0xFF6B7280);
 
-  static const border = Color(0xFFE2E8F0);
-  static const borderStrong = Color(0xFFCBD5E1);
+  static const border = Color(0xFFE5E7EB);
+  static const borderStrong = Color(0xFFD1D5DB);
 
   static const success = Color(0xFF067647);
   static const successSoft = Color(0xFFECFDF3);
@@ -57,9 +57,9 @@ abstract final class SthavyaRadius {
 abstract final class SthavyaTheme {
   static List<BoxShadow> get cardShadow => [
     BoxShadow(
-      color: SthavyaColors.text.withValues(alpha: 0.04),
-      blurRadius: 10,
-      offset: const Offset(0, 2),
+      color: SthavyaColors.text.withValues(alpha: 0.02),
+      blurRadius: 6,
+      offset: const Offset(0, 1),
     ),
   ];
 
@@ -111,12 +111,18 @@ abstract final class SthavyaTheme {
     }
 
     final textTheme = baseTextTheme.copyWith(
-      headlineLarge: heading(28, FontWeight.w700, 1.2),
-      headlineMedium: heading(24, FontWeight.w700, 1.25),
-      headlineSmall: heading(20, FontWeight.w700, 1.25),
-      titleLarge: heading(18, FontWeight.w700, 1.3),
+      headlineLarge: heading(26, FontWeight.w700, 1.2),
+      headlineMedium: heading(22, FontWeight.w700, 1.25),
+      headlineSmall: heading(19, FontWeight.w700, 1.25),
+      titleLarge: baseTextTheme.titleLarge?.copyWith(
+        fontSize: 17,
+        fontWeight: FontWeight.w600,
+        height: 1.3,
+        letterSpacing: -0.01 * 17,
+        color: SthavyaColors.text,
+      ),
       titleMedium: baseTextTheme.titleMedium?.copyWith(
-        fontSize: 16,
+        fontSize: 15,
         fontWeight: FontWeight.w600,
         height: 1.35,
         color: SthavyaColors.text,
@@ -127,7 +133,7 @@ abstract final class SthavyaTheme {
         color: SthavyaColors.text,
       ),
       bodyLarge: baseTextTheme.bodyLarge?.copyWith(
-        fontSize: 16,
+        fontSize: 15,
         height: 1.45,
         color: SthavyaColors.text,
       ),
@@ -142,7 +148,7 @@ abstract final class SthavyaTheme {
         color: SthavyaColors.textMuted,
       ),
       labelLarge: baseTextTheme.labelLarge?.copyWith(
-        fontSize: 15,
+        fontSize: 14,
         fontWeight: FontWeight.w600,
         color: SthavyaColors.text,
       ),
@@ -153,7 +159,7 @@ abstract final class SthavyaTheme {
       ),
       labelSmall: baseTextTheme.labelSmall?.copyWith(
         fontSize: 12,
-        fontWeight: FontWeight.w600,
+        fontWeight: FontWeight.w500,
         color: SthavyaColors.textSecondary,
       ),
     );
@@ -175,7 +181,7 @@ abstract final class SthavyaTheme {
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: false,
-        titleTextStyle: heading(20, FontWeight.w700, 1.25),
+        titleTextStyle: heading(18, FontWeight.w700, 1.25),
         shape: const Border(bottom: BorderSide(color: SthavyaColors.border)),
       ),
       cardTheme: CardThemeData(

@@ -6,6 +6,7 @@ import 'package:sthavya_mobile/app/widgets/sthavya_widgets.dart';
 import 'package:sthavya_mobile/features/bookings/data/booking_repository.dart';
 import 'package:sthavya_mobile/features/discovery/data/discovery_repository.dart';
 import 'package:sthavya_mobile/features/discovery/domain/discovery_models.dart';
+import 'package:sthavya_mobile/features/discovery/presentation/discovery_map_card.dart';
 import 'package:sthavya_mobile/features/discovery/presentation/discovery_view_model.dart';
 import 'package:sthavya_mobile/features/discovery/presentation/listing_detail_screen.dart';
 
@@ -167,17 +168,61 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
                     ),
                   ),
                   const SizedBox(width: SthavyaSpacing.sm),
-                  Text(
-                    'Tomorrow 10:00–12:00',
-                    style: SthavyaTheme.tabular(
-                      Theme.of(context).textTheme.bodySmall ??
-                          const TextStyle(),
+                  InkWell(
+                    borderRadius: BorderRadius.circular(SthavyaRadius.sm),
+                    onTap: () => _pickTimeWindow(context),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            LucideIcons.clock,
+                            size: 13,
+                            color: SthavyaColors.textMuted,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            _formatWindowLabel(query.startAt, query.endAt),
+                            style:
+                                SthavyaTheme.tabular(
+                                  Theme.of(context).textTheme.bodySmall ??
+                                      const TextStyle(),
+                                ).copyWith(
+                                  color: SthavyaColors.text,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ],
               ),
             ),
             const SizedBox(height: SthavyaSpacing.md),
+            if (!_viewModel.hasSearched || !_viewModel.isMapView) ...[
+              DiscoveryMapCard(
+                centerLat: query.latitude,
+                centerLng: query.longitude,
+                radiusM: query.radiusM,
+                results: _viewModel.hasSearched ? _viewModel.results : const [],
+                selectedListingId: _viewModel.selectedListingId,
+                height: 200,
+                onSelectLocation: (point) {
+                  _viewModel.selectLocation(point.latitude, point.longitude);
+                  _searchController.text = _viewModel.query.destinationLabel;
+                },
+                onSelectListing: (id) {
+                  _viewModel.selectListing(id);
+                  _viewModel.setMapView(true);
+                },
+              ),
+              const SizedBox(height: SthavyaSpacing.md),
+            ],
             FilledButton.icon(
               key: const Key('search-parking-btn'),
               onPressed: _viewModel.isLoading ? null : _viewModel.search,
@@ -271,58 +316,74 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
       key: const Key('discovery-map-view'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SthavyaNoticeBanner(
-          message: 'Approximate map pins shown. Live Google Maps tiles require an API key.',
+        DiscoveryMapCard(
+          centerLat: _viewModel.query.latitude,
+          centerLng: _viewModel.query.longitude,
+          radiusM: _viewModel.query.radiusM,
+          results: results,
+          selectedListingId: selected.id,
+          height: 300,
+          onSelectLocation: (point) {
+            _viewModel.selectLocation(point.latitude, point.longitude);
+            _searchController.text = _viewModel.query.destinationLabel;
+          },
+          onSelectListing: _viewModel.selectListing,
         ),
-        const SizedBox(height: SthavyaSpacing.md),
-        SthavyaCard(
-          padding: const EdgeInsets.all(SthavyaSpacing.lg),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  const Icon(
-                    LucideIcons.mapPin,
-                    size: 16,
-                    color: SthavyaColors.primary,
-                  ),
-                  const SizedBox(width: 6),
-                  Text(
-                    'Approximate pins (${results.length})',
-                    style: Theme.of(context).textTheme.titleSmall,
-                  ),
-                ],
-              ),
-              const SizedBox(height: SthavyaSpacing.md),
-              Wrap(
-                spacing: SthavyaSpacing.sm,
-                runSpacing: SthavyaSpacing.sm,
-                children: results.map((listing) {
-                  final active = listing.id == selected.id;
-                  return ChoiceChip(
-                    label: Text(
-                      '₹${(listing.hourlyRatePaise / 100).toStringAsFixed(0)} · ${listing.distanceM} m',
-                    ),
-                    selected: active,
-                    onSelected: (_) => _viewModel.selectListing(listing.id),
-                  );
-                }).toList(),
-              ),
-              const SizedBox(height: SthavyaSpacing.md),
-              Text(
-                'Marker approx: ${selected.approxLat.toStringAsFixed(2)}, ${selected.approxLng.toStringAsFixed(2)}',
-                style: SthavyaTheme.tabular(
-                  Theme.of(context).textTheme.bodySmall ?? const TextStyle(),
-                ),
-              ),
-            ],
-          ),
+        const SizedBox(height: SthavyaSpacing.sm),
+        Text(
+          'DEMO · Approximate pins shown until booking confirmation.',
+          style: Theme.of(context).textTheme.bodySmall,
+          textAlign: TextAlign.center,
         ),
         const SizedBox(height: SthavyaSpacing.md),
         _ResultCard(listing: selected, onTap: () => _openDetail(selected)),
       ],
     );
+  }
+
+  String _formatWindowLabel(DateTime start, DateTime end) {
+    String two(int n) => n.toString().padLeft(2, '0');
+    final now = DateTime.now();
+    final tomorrow = now.add(const Duration(days: 1));
+    final dayLabel =
+        start.year == now.year &&
+            start.month == now.month &&
+            start.day == now.day
+        ? 'Today'
+        : start.year == tomorrow.year &&
+              start.month == tomorrow.month &&
+              start.day == tomorrow.day
+        ? 'Tomorrow'
+        : '${two(start.day)}/${two(start.month)}';
+    return '$dayLabel ${two(start.hour)}:${two(start.minute)}–${two(end.hour)}:${two(end.minute)}';
+  }
+
+  Future<void> _pickTimeWindow(BuildContext context) async {
+    final current = _viewModel.query;
+    final pickedDate = await showDatePicker(
+      context: context,
+      initialDate: current.startAt,
+      firstDate: DateTime.now(),
+      lastDate: DateTime.now().add(const Duration(days: 30)),
+    );
+    if (pickedDate == null || !context.mounted) return;
+    final pickedStart = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(current.startAt),
+    );
+    if (pickedStart == null || !context.mounted) return;
+    final startAt = DateTime(
+      pickedDate.year,
+      pickedDate.month,
+      pickedDate.day,
+      pickedStart.hour,
+      pickedStart.minute,
+    );
+    final duration = current.endAt.difference(current.startAt);
+    final safeDuration = duration.inMinutes >= 60
+        ? duration
+        : const Duration(hours: 2);
+    _viewModel.updateTimeWindow(startAt, startAt.add(safeDuration));
   }
 
   Widget _loadingSkeleton() {
