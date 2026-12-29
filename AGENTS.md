@@ -41,7 +41,9 @@ Use synthetic demo records and label them DEMO. Do not represent a listing as a 
 
 ## Git practices
 
-Work in a focused branch once the repository is initialized. Review the diff before committing. Keep unrelated changes intact. Use small commits with descriptive messages and include generated application lockfiles. Do not rewrite shared history or commit on behalf of the owner without instruction.
+Work in a focused branch once the repository is initialized. Open a pull request targeting `main` before merging; do not merge changes directly into `main`. Use a clear, human-readable PR title and a description with the purpose, changes, and validation results or limitations. Add a Mermaid flow diagram when it helps explain the change. Merge through the PR after required checks and review are complete.
+
+Review the diff before committing. Keep unrelated changes intact. Use small commits with descriptive messages and include generated application lockfiles. Do not rewrite shared history or commit on behalf of the owner without instruction.
 
 ## Definition of Done
 
