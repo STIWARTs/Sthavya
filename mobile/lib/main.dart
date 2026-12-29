@@ -4,6 +4,7 @@ import 'package:sthavya_mobile/app/sthavya_app.dart';
 import 'package:sthavya_mobile/app/supabase_configuration_screen.dart';
 import 'package:sthavya_mobile/features/auth/data/secure_auth_storage.dart';
 import 'package:sthavya_mobile/features/auth/data/supabase_auth_repository.dart';
+import 'package:sthavya_mobile/features/discovery/data/supabase_discovery_repository.dart';
 import 'package:sthavya_mobile/features/listings/data/supabase_listing_draft_repository.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -33,6 +34,9 @@ Future<void> main() async {
     SthavyaApp(
       authRepository: SupabaseAuthRepository(Supabase.instance.client),
       listingDraftRepository: SupabaseListingDraftRepository(
+        Supabase.instance.client,
+      ),
+      discoveryRepository: SupabaseDiscoveryRepository(
         Supabase.instance.client,
       ),
     ),
