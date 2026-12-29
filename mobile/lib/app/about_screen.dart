@@ -1,4 +1,3 @@
-import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sthavya_mobile/app/theme/sthavya_theme.dart';
 import 'package:sthavya_mobile/app/widgets/sthavya_widgets.dart';
@@ -8,106 +7,58 @@ class AboutScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final t = SthavyaTokens.of(context);
     return Scaffold(
       appBar: AppBar(title: const Text('About')),
       body: ListView(
-        padding: const EdgeInsets.all(SthavyaSpacing.lg),
+        padding: const EdgeInsets.symmetric(
+          horizontal: SthavyaSpace.screenX,
+          vertical: SthavyaSpace.s6,
+        ),
         children: [
-          SthavyaCard(
+          Center(
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    const SthavyaBrandMark(size: 44),
-                    const SizedBox(width: SthavyaSpacing.md),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'STHAVYA',
-                            style: Theme.of(context).textTheme.headlineSmall,
-                          ),
-                          const SizedBox(height: 2),
-                          const SthavyaDemoBadge(label: 'DEMO build'),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: SthavyaSpacing.lg),
+                const SthavyaBrandMark(size: 56),
+                const SizedBox(height: SthavyaSpace.s3),
                 Text(
-                  'STHAVYA is a demo parking marketplace foundation.',
-                  style: Theme.of(context).textTheme.bodyLarge,
+                  'STHAVYA',
+                  style: Theme.of(context).textTheme.headlineMedium,
                 ),
-                const SizedBox(height: SthavyaSpacing.sm),
+                const SizedBox(height: 4),
                 Text(
-                  'Built with synthetic Raipur listings and schedule-based availability. No real payments are collected.',
-                  style: Theme.of(context).textTheme.bodyMedium,
+                  'Version 1.0.0',
+                  style: Theme.of(context).textTheme.bodySmall,
                 ),
               ],
             ),
-          ).sthavyaFadeSlide(context),
-          const SizedBox(height: SthavyaSpacing.md),
-          SthavyaCard(
-            child: Column(
-              children: [
-                _InfoRow(
-                  icon: LucideIcons.mapPin,
-                  title: 'Pilot city',
-                  value: 'Raipur · Asia/Kolkata',
-                ),
-                const Divider(height: SthavyaSpacing.xxl),
-                _InfoRow(
-                  icon: LucideIcons.shieldCheck,
-                  title: 'Privacy',
-                  value: 'No identity documents or continuous location',
-                ),
-              ],
+          ),
+          const SizedBox(height: SthavyaSpace.s8),
+          Text(
+            'Demo build. Bays, reviews and bookings are sample data. No payments are taken.',
+            style: Theme.of(context).textTheme.bodyLarge,
+          ),
+          const SizedBox(height: SthavyaSpace.s4),
+          Text(
+            'Service area: Raipur, Bhilai and Durg (Asia/Kolkata). No identity documents or continuous location are collected.',
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              color: t.inkSoft,
             ),
-          ).sthavyaFadeSlide(context, delay: const Duration(milliseconds: 50)),
+          ),
+          const SizedBox(height: SthavyaSpace.s6),
+          Divider(color: t.line),
+          const SizedBox(height: SthavyaSpace.s5),
+          Text(
+            'Map and data attributions',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: SthavyaSpace.s2),
+          Text(
+            'Base map data © OpenStreetMap contributors. Vector tiles and styles derived from OpenFreeMap (Positron, Dark, Liberty). 3D buildings use OpenStreetMap heights. Satellite imagery © Esri.',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
         ],
       ),
-    );
-  }
-}
-
-class _InfoRow extends StatelessWidget {
-  const _InfoRow({
-    required this.icon,
-    required this.title,
-    required this.value,
-  });
-
-  final IconData icon;
-  final String title;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Container(
-          width: 38,
-          height: 38,
-          decoration: BoxDecoration(
-            color: SthavyaColors.primarySoft,
-            borderRadius: BorderRadius.circular(SthavyaRadius.sm),
-          ),
-          child: Icon(icon, size: 18, color: SthavyaColors.primary),
-        ),
-        const SizedBox(width: SthavyaSpacing.md),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(title, style: Theme.of(context).textTheme.titleSmall),
-              Text(value, style: Theme.of(context).textTheme.bodyMedium),
-            ],
-          ),
-        ),
-      ],
     );
   }
 }

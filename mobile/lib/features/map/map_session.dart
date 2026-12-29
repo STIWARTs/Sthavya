@@ -104,7 +104,7 @@ class MapSession extends ChangeNotifier {
   }
 
   String get styleUrl {
-    if (is3d) return MapConfig.lightStyleUrl;
+    if (is3d) return MapConfig.threeDStyleUrl;
     return mapStyleUrl(style);
   }
 
@@ -117,7 +117,7 @@ class MapSession extends ChangeNotifier {
     cameraLat = latitude;
     cameraLng = longitude;
     cameraZoom = zoom;
-    cameraTilt = is3d ? 60 : 0;
+    cameraTilt = is3d ? 45 : 0;
     cameraBearing = navigating ? cameraBearing : 0;
     cameraFit = fit;
     cameraToken++;
@@ -129,9 +129,7 @@ class MapSession extends ChangeNotifier {
     if (is3d && style != MapStyleChoice.streets) {
       style = MapStyleChoice.streets;
     }
-    terrainNote = is3d
-        ? '3D buildings use OpenStreetMap heights in the Liberty style. Android MapLibre does not expose a terrain mesh in maplibre_gl 0.28.'
-        : null;
+    terrainNote = null;
     focus(
       cameraLat,
       cameraLng,
@@ -145,18 +143,8 @@ class MapSession extends ChangeNotifier {
       is3d = false;
       cameraTilt = 0;
       cameraToken++;
-      terrainNote = switch (next) {
-        MapStyleChoice.dark => 'Switched to Dark 2D map style.',
-        MapStyleChoice.satellite => 'Switched to Satellite imagery.',
-        _ => 'Switched to Muted (Positron) 2D map style.',
-      };
-    } else if (next == MapStyleChoice.satellite) {
-      terrainNote = 'Satellite imagery © Esri.';
-    } else if (next == MapStyleChoice.streets) {
-      terrainNote = is3d
-          ? '3D buildings use OpenStreetMap heights in the Liberty style.'
-          : null;
     }
+    terrainNote = null;
     notifyListeners();
   }
 

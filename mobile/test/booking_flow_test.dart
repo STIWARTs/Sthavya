@@ -15,7 +15,7 @@ void main() {
     await tester.pumpWidget(_reviewApp(repo));
     await tester.pumpAndSettle();
 
-    expect(find.text('Demo booking — no payment collected.'), findsOneWidget);
+    expect(find.text('Demo build. No payment is taken.'), findsOneWidget);
     await tester.tap(find.byKey(const Key('confirm-booking-btn')));
     await tester.pumpAndSettle();
 

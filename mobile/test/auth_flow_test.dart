@@ -42,28 +42,38 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Owner').last);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Create account'));
+      await tester.ensureVisible(find.byKey(const Key('auth-submit')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('auth-submit')));
       await tester.pumpAndSettle();
 
       expect(find.text('Owner dashboard'), findsOneWidget);
-      await tester.tap(find.text('About'));
+      await tester.tap(find.text('Profile'));
+      await tester.pumpAndSettle();
+      expect(find.text('Owner account'), findsOneWidget);
+      await tester.tap(find.text('About STHAVYA'));
       await tester.pumpAndSettle();
       expect(
-        find.text('STHAVYA is a demo parking marketplace foundation.'),
+        find.text(
+          'Demo build. Bays, reviews and bookings are sample data. No payments are taken.',
+        ),
         findsOneWidget,
       );
       await tester.pageBack();
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('switch-account-mode')));
       await tester.pumpAndSettle();
-      expect(find.text('Driver dashboard'), findsOneWidget);
+      expect(find.text('Search'), findsWidgets);
+      await tester.tap(find.text('Profile'));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('switch-account-mode')));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byKey(const Key('open-profile')));
+      await tester.tap(find.text('Profile'));
       await tester.pumpAndSettle();
-      expect(find.text('Account type: Owner'), findsOneWidget);
       await tester.tap(find.text('Sign out'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Sign out').last);
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('auth-submit')), findsOneWidget);
 
@@ -75,14 +85,18 @@ void main() {
         find.byKey(const Key('auth-password')),
         'DemoPassword123',
       );
+      await tester.ensureVisible(find.byKey(const Key('auth-submit')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('auth-submit')));
       await tester.pumpAndSettle();
       expect(find.text('Owner dashboard'), findsOneWidget);
       expect(repository.signInCalls, 1);
 
-      await tester.tap(find.byKey(const Key('open-profile')));
+      await tester.tap(find.text('Profile'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Sign out'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Sign out').last);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Forgot password?'));
       await tester.pumpAndSettle();
@@ -129,7 +143,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(repository.passwordUpdated, isTrue);
-    expect(find.text('Driver dashboard'), findsOneWidget);
+    expect(find.text('Search'), findsWidgets);
   });
 
   testWidgets('sign-in validates required credentials before calling auth', (

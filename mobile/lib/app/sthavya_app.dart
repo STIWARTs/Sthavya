@@ -34,11 +34,16 @@ class SthavyaApp extends StatefulWidget {
 
 class _SthavyaAppState extends State<SthavyaApp> {
   late final AuthViewModel _viewModel;
+  ThemeMode _themeMode = ThemeMode.system;
 
   @override
   void initState() {
     super.initState();
     _viewModel = AuthViewModel(widget.authRepository)..initialize();
+  }
+
+  void _setThemeMode(ThemeMode mode) {
+    setState(() => _themeMode = mode);
   }
 
   @override
@@ -53,6 +58,8 @@ class _SthavyaAppState extends State<SthavyaApp> {
       title: 'STHAVYA',
       debugShowCheckedModeBanner: false,
       theme: SthavyaTheme.light(useSystemFont: widget.useSystemFont),
+      darkTheme: SthavyaTheme.dark(useSystemFont: widget.useSystemFont),
+      themeMode: _themeMode,
       home: AnimatedBuilder(
         animation: _viewModel,
         builder: (context, _) {
@@ -73,6 +80,8 @@ class _SthavyaAppState extends State<SthavyaApp> {
               discoveryRepository: widget.discoveryRepository,
               bookingRepository: widget.bookingRepository,
               ownerOperationsRepository: widget.ownerOperationsRepository,
+              themeMode: _themeMode,
+              onThemeModeChanged: _setThemeMode,
             );
           }
           return AuthScreen(viewModel: _viewModel);

@@ -7,6 +7,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:maplibre_gl/maplibre_gl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sthavya_mobile/app/theme/sthavya_theme.dart';
+import 'package:sthavya_mobile/app/widgets/sthavya_widgets.dart';
 import 'package:sthavya_mobile/features/map/domain/geo_models.dart';
 import 'package:sthavya_mobile/features/map/map_config.dart';
 import 'package:sthavya_mobile/features/map/map_runtime.dart';
@@ -52,6 +53,7 @@ class _InteractiveMapState extends State<InteractiveMap> {
   MapLibreMapController? _controller;
   bool _styleReady = false;
   bool _pinImageReady = false;
+  final Set<String> _plateImages = <String>{};
   int _syncGen = 0;
   int _appliedCamera = -1;
   String? _appliedStyle;
@@ -65,6 +67,8 @@ class _InteractiveMapState extends State<InteractiveMap> {
     final style = widget.session.styleUrl;
     if (_appliedStyle != null && _appliedStyle != style) {
       _styleReady = false;
+      _pinImageReady = false;
+      _plateImages.clear();
       _appliedStyle = style;
       _controller!.setStyle(style);
     }
@@ -140,25 +144,36 @@ class _InteractiveMapState extends State<InteractiveMap> {
     await controller.clearCircles();
     if (gen != _syncGen || !mounted) return;
     for (final pin in widget.pins) {
+      final plateKey = 'plate_v2_${pin.label}_${pin.selected ? 'sel' : 'def'}';
+      if (!_plateImages.contains(plateKey)) {
+        final img = await renderPricePlateImage(
+          label: pin.label,
+          fill: pin.selected ? SthavyaPalette.kerb : SthavyaPalette.ink,
+          textColor: pin.selected ? SthavyaPalette.ink : Colors.white,
+          outline: pin.selected ? SthavyaPalette.ink : Colors.white,
+          selected: pin.selected,
+          pixelRatio: 2.0,
+        );
+        final byteData = await img.toByteData(format: ui.ImageByteFormat.png);
+        if (byteData != null) {
+          await controller.addImage(plateKey, byteData.buffer.asUint8List());
+          _plateImages.add(plateKey);
+        }
+      }
+      if (gen != _syncGen) return;
       await controller.addSymbol(
         SymbolOptions(
           geometry: LatLng(pin.latitude, pin.longitude),
-          textField: pin.label,
-          textSize: pin.selected ? 14 : 12,
-          textColor: pin.selected
-              ? '#FFFFFF'
-              : (pin.demo ? '#079455' : '#175CD3'),
-          textHaloColor: pin.selected
-              ? (pin.demo ? '#079455' : '#175CD3')
-              : '#FFFFFF',
-          textHaloWidth: pin.selected ? 8 : 6,
+          iconImage: _plateImages.contains(plateKey) ? plateKey : null,
+          iconSize: pin.selected ? 1.12 : 1.0,
+          iconAnchor: 'bottom',
         ),
         {'id': pin.id},
       );
       if (gen != _syncGen) return;
     }
 
-    // Blue dot for user's live GPS location (Google Maps style).
+    // Location dot: 14dp route circle with 3dp white ring and translucent halo.
     final fix = widget.session.location.fix;
     if (fix != null) {
       final userLatLng = LatLng(fix.latitude, fix.longitude);
@@ -166,25 +181,25 @@ class _InteractiveMapState extends State<InteractiveMap> {
         CircleOptions(
           geometry: userLatLng,
           circleRadius: 18,
-          circleColor: '#1A73E8',
-          circleOpacity: 0.18,
+          circleColor: '#1D5FE0',
+          circleOpacity: 0.16,
           circleStrokeWidth: 0,
         ),
       );
       await controller.addCircle(
         CircleOptions(
           geometry: userLatLng,
-          circleRadius: 7.5,
-          circleColor: '#1A73E8',
+          circleRadius: 7,
+          circleColor: '#1D5FE0',
           circleOpacity: 1.0,
           circleStrokeColor: '#FFFFFF',
-          circleStrokeWidth: 2.5,
+          circleStrokeWidth: 3,
         ),
       );
       if (gen != _syncGen) return;
     }
 
-    // Prominent Google Maps-style teardrop pin for searched / held location.
+    // Selected search point marker (subtle navy dot, no red pin).
     final selected = widget.session.selectedPoint ?? widget.session.destination;
     if (selected != null) {
       final targetLatLng = LatLng(selected.latitude, selected.longitude);
@@ -196,13 +211,6 @@ class _InteractiveMapState extends State<InteractiveMap> {
           iconImage: _pinImageReady ? 'sthavya-pin' : null,
           iconSize: 1.0,
           iconAnchor: 'bottom',
-          textField: widget.session.destinationLabel ?? 'Selected',
-          textSize: 12,
-          textOffset: const Offset(0, 0.9),
-          textAnchor: 'top',
-          textColor: '#B91C1C',
-          textHaloColor: '#FFFFFF',
-          textHaloWidth: 6,
         ),
         {'id': 'selected-point'},
       );
@@ -211,27 +219,25 @@ class _InteractiveMapState extends State<InteractiveMap> {
 
     final route = widget.session.activeRoute;
     if (route != null && route.geometry.length >= 2) {
+      final pts = [
+        for (final point in route.geometry)
+          LatLng(point.latitude, point.longitude),
+      ];
+      // 8dp white casing behind 5dp route blue line.
       await controller.addLine(
         LineOptions(
-          geometry: [
-            for (final point in route.geometry)
-              LatLng(point.latitude, point.longitude),
-          ],
-          lineColor: '#175CD3',
-          lineWidth: 5,
-          lineOpacity: 0.92,
+          geometry: pts,
+          lineColor: '#FFFFFF',
+          lineWidth: 8,
+          lineOpacity: 0.95,
         ),
       );
-    } else if (fix != null && selected != null) {
       await controller.addLine(
         LineOptions(
-          geometry: [
-            LatLng(fix.latitude, fix.longitude),
-            LatLng(selected.latitude, selected.longitude),
-          ],
-          lineColor: '#175CD3',
-          lineWidth: 3,
-          lineOpacity: 0.45,
+          geometry: pts,
+          lineColor: '#1D5FE0',
+          lineWidth: 5,
+          lineOpacity: 0.98,
         ),
       );
     }
@@ -286,10 +292,8 @@ class _InteractiveMapState extends State<InteractiveMap> {
       await controller.setTerrain(
         const TerrainProperties(source: 'sthavya-dem', exaggeration: 1.15),
       );
-      widget.session.terrainNote = 'Terrain mesh is active for this style.';
-    } catch (_) {
-      widget.session.terrainNote = '3D buildings extrude where OpenStreetMap has height. Terrain mesh is not available on Android in maplibre_gl 0.28.';
-    }
+    } catch (_) {}
+    widget.session.terrainNote = null;
   }
 
   Future<void> _ensurePinImage(MapLibreMapController controller) async {
@@ -320,7 +324,7 @@ class _InteractiveMapState extends State<InteractiveMap> {
       ..cubicTo(78, 56, 48, 88, 48, 88)
       ..close();
 
-    canvas.drawPath(path, Paint()..color = const Color(0xFFEA4335));
+    canvas.drawPath(path, Paint()..color = SthavyaPalette.ink);
     canvas.drawPath(
       path,
       Paint()
@@ -328,7 +332,11 @@ class _InteractiveMapState extends State<InteractiveMap> {
         ..style = PaintingStyle.stroke
         ..strokeWidth = 4,
     );
-    canvas.drawCircle(const Offset(48, 36), 11, Paint()..color = Colors.white);
+    canvas.drawCircle(
+      const Offset(48, 36),
+      10,
+      Paint()..color = SthavyaPalette.kerb,
+    );
 
     final image = await recorder.endRecording().toImage(
       size.toInt(),
@@ -419,8 +427,275 @@ class _InteractiveMapState extends State<InteractiveMap> {
   }
 }
 
-/// Top-right circular floating controls modeled after Google Maps:
-/// Layers/Style, 2D/3D toggle, and Compass reset.
+/// Opens the Bay Markings Layers modal sheet (section 7.3):
+/// Standard, 3D, Dark, Satellite with 88x88 style thumbnails.
+Future<void> showMapLayersSheet(
+  BuildContext context,
+  MapSession session,
+) {
+  return showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    builder: (ctx) => _MapLayersSheetContent(session: session),
+  );
+}
+
+class _MapLayersSheetContent extends StatefulWidget {
+  const _MapLayersSheetContent({required this.session});
+
+  final MapSession session;
+
+  @override
+  State<_MapLayersSheetContent> createState() => _MapLayersSheetContentState();
+}
+
+class _MapLayersSheetContentState extends State<_MapLayersSheetContent> {
+  Future<void> _pick(String choice) async {
+    final s = widget.session;
+    if (choice == '3d') {
+      s.setStyle(MapStyleChoice.streets);
+      if (!s.is3d) s.toggle3d();
+    } else if (choice == 'standard') {
+      if (s.is3d) s.toggle3d();
+      s.setStyle(MapStyleChoice.streets);
+    } else if (choice == 'dark') {
+      s.setStyle(MapStyleChoice.dark);
+    } else if (choice == 'satellite') {
+      s.setStyle(MapStyleChoice.satellite);
+    }
+    setState(() {});
+    await Future<void>.delayed(const Duration(milliseconds: 150));
+    if (mounted) Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = SthavyaTokens.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final s = widget.session;
+    final current = s.is3d
+        ? '3d'
+        : switch (s.style) {
+            MapStyleChoice.dark => 'dark',
+            MapStyleChoice.satellite => 'satellite',
+            _ => 'standard',
+          };
+
+    final tiles = [
+      (
+        id: 'standard',
+        label: 'Standard',
+        bg: const Color(0xFFEEF0F5),
+        road: Colors.white,
+        block: const Color(0xFFD9DDE7),
+        icon: LucideIcons.map,
+        iconColor: SthavyaPalette.ink,
+      ),
+      (
+        id: '3d',
+        label: '3D',
+        bg: const Color(0xFFEEF0F5),
+        road: Colors.white,
+        block: const Color(0xFFBFC7D8),
+        icon: LucideIcons.box,
+        iconColor: SthavyaPalette.ink,
+      ),
+      (
+        id: 'dark',
+        label: 'Dark',
+        bg: const Color(0xFF101733),
+        road: const Color(0xFF222C54),
+        block: const Color(0xFF2F3A66),
+        icon: LucideIcons.moon,
+        iconColor: const Color(0xFFF1F4FC),
+      ),
+      (
+        id: 'satellite',
+        label: 'Satellite',
+        bg: const Color(0xFF2E3A32),
+        road: const Color(0xFF56685C),
+        block: const Color(0xFF3E4E43),
+        icon: LucideIcons.satellite,
+        iconColor: Colors.white,
+      ),
+    ];
+
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          SthavyaSpace.screenX,
+          0,
+          SthavyaSpace.screenX,
+          SthavyaSpace.s6,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Map style',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            const SizedBox(height: SthavyaSpace.s4),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  for (var i = 0; i < tiles.length; i++) ...[
+                    if (i > 0) const SizedBox(width: SthavyaSpace.s3),
+                    _LayerTile(
+                      label: tiles[i].label,
+                      selected: current == tiles[i].id,
+                      outlineColor: isDark ? t.kerb : t.ink,
+                      bg: tiles[i].bg,
+                      road: tiles[i].road,
+                      block: tiles[i].block,
+                      icon: tiles[i].icon,
+                      iconColor: tiles[i].iconColor,
+                      onTap: () => _pick(tiles[i].id),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            if (current == '3d') ...[
+              const SizedBox(height: SthavyaSpace.s4),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(
+                  'Tilt map',
+                  style: Theme.of(context).textTheme.bodyLarge,
+                ),
+                value: s.cameraTilt > 0,
+                onChanged: (tilted) {
+                  s.cameraTilt = tilted ? 45 : 0;
+                  s.cameraToken++;
+                  s.focus(s.cameraLat, s.cameraLng, zoom: s.cameraZoom);
+                  setState(() {});
+                },
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _LayerTile extends StatelessWidget {
+  const _LayerTile({
+    required this.label,
+    required this.selected,
+    required this.outlineColor,
+    required this.bg,
+    required this.road,
+    required this.block,
+    required this.icon,
+    required this.iconColor,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final Color outlineColor;
+  final Color bg;
+  final Color road;
+  final Color block;
+  final IconData icon;
+  final Color iconColor;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = SthavyaTokens.of(context);
+    return Semantics(
+      selected: selected,
+      button: true,
+      label: '$label map style',
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(SthavyaRadius.surface),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 76,
+              height: 76,
+              decoration: BoxDecoration(
+                color: bg,
+                borderRadius: BorderRadius.circular(SthavyaRadius.surface),
+                border: selected
+                    ? Border.all(color: outlineColor, width: 3)
+                    : Border.all(color: t.line, width: 1),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: Stack(
+                children: [
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    top: 30,
+                    child: Container(height: 8, color: road),
+                  ),
+                  Positioned(
+                    top: 0,
+                    bottom: 0,
+                    left: 26,
+                    child: Container(width: 6, color: road),
+                  ),
+                  Positioned(
+                    right: 10,
+                    bottom: 10,
+                    child: Container(
+                      width: 22,
+                      height: 16,
+                      decoration: BoxDecoration(
+                        color: block,
+                        borderRadius: BorderRadius.circular(3),
+                      ),
+                    ),
+                  ),
+                  Center(child: Icon(icon, size: 22, color: iconColor)),
+                  if (selected)
+                    Positioned(
+                      top: 6,
+                      right: 6,
+                      child: Container(
+                        width: 20,
+                        height: 20,
+                        decoration: BoxDecoration(
+                          color: outlineColor,
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(
+                          LucideIcons.check,
+                          size: 12,
+                          color: outlineColor == SthavyaPalette.kerb
+                              ? SthavyaPalette.ink
+                              : Colors.white,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              label,
+              style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                color: selected ? t.ink : t.inkSoft,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Top-right vertical stack (section 7.1): Layers + My location.
+/// Compass appears only when bearing != 0.
 class MapTopRightControls extends StatelessWidget {
   const MapTopRightControls({required this.session, super.key});
 
@@ -428,73 +703,66 @@ class MapTopRightControls extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final following = session.follow && session.location.fix != null;
+    final rotated = session.cameraBearing.abs() > 1.0;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        PopupMenuButton<String>(
+        MapControlButton(
+          key: const Key('map-layers-btn'),
+          icon: LucideIcons.layers,
           tooltip: 'Map style',
-          initialValue: session.is3d ? '3d_street' : session.style.name,
-          onSelected: (choice) {
-            if (choice == '3d_street') {
-              session.setStyle(MapStyleChoice.streets);
-              if (!session.is3d) session.toggle3d();
-              return;
-            }
-            if (choice == 'streets') {
-              if (session.is3d) session.toggle3d();
-              session.setStyle(MapStyleChoice.streets);
-            } else if (choice == 'dark') {
-              session.setStyle(MapStyleChoice.dark);
-            } else if (choice == 'muted') {
-              session.setStyle(MapStyleChoice.muted);
-            } else if (choice == 'satellite') {
-              session.setStyle(MapStyleChoice.satellite);
-            }
-          },
-          itemBuilder: (context) => const [
-            PopupMenuItem(
-              value: 'streets',
-              child: Text('Street View (Default)'),
-            ),
-            PopupMenuItem(value: '3d_street', child: Text('3D Street View')),
-            PopupMenuItem(value: 'satellite', child: Text('Satellite')),
-            PopupMenuItem(value: 'dark', child: Text('Dark (2D)')),
-            PopupMenuItem(value: 'muted', child: Text('Muted (Positron)')),
-          ],
-          child: const _CircleControlFace(
-            icon: LucideIcons.layers,
-            foreground: SthavyaColors.text,
+          onTap: () => showMapLayersSheet(context, session),
+        ),
+        const SizedBox(height: 8),
+        MapControlButton(
+          key: const Key('map-zoom-in'),
+          icon: LucideIcons.plus,
+          tooltip: 'Zoom in',
+          onTap: () => session.focus(
+            session.cameraLat,
+            session.cameraLng,
+            zoom: (session.cameraZoom + 1).clamp(3, 19),
           ),
         ),
-        const SizedBox(height: 10),
-        _CircleControlButton(
-          key: const Key('map-3d-toggle'),
-          tooltip: session.is3d ? 'Switch to 2D view' : 'Switch to 3D view',
-          icon: session.is3d ? LucideIcons.box : LucideIcons.map,
-          label: session.is3d ? '3D' : '2D',
-          active: session.is3d,
-          onTap: session.toggle3d,
+        const SizedBox(height: 8),
+        MapControlButton(
+          key: const Key('map-zoom-out'),
+          icon: LucideIcons.minus,
+          tooltip: 'Zoom out',
+          onTap: () => session.focus(
+            session.cameraLat,
+            session.cameraLng,
+            zoom: (session.cameraZoom - 1).clamp(3, 19),
+          ),
         ),
-        const SizedBox(height: 10),
-        _CircleControlButton(
-          key: const Key('map-compass'),
-          tooltip: 'Reset north',
-          icon: LucideIcons.compass,
-          onTap: () {
-            session.focus(
+        const SizedBox(height: 8),
+        MapControlButton(
+          key: const Key('map-locate-button'),
+          icon: LucideIcons.locateFixed,
+          tooltip: 'My location',
+          active: following,
+          onTap: session.recenter,
+        ),
+        if (rotated) ...[
+          const SizedBox(height: 8),
+          MapControlButton(
+            key: const Key('map-compass'),
+            icon: LucideIcons.compass,
+            tooltip: 'Reset north',
+            onTap: () => session.focus(
               session.cameraLat,
               session.cameraLng,
               zoom: session.cameraZoom,
-            );
-          },
-        ),
+            ),
+          ),
+        ],
       ],
     );
   }
 }
 
-/// Bottom-right floating action cluster modeled after Google Maps:
-/// My Location recenter button + primary blue Directions button.
+/// Kept for compatibility; bottom-right controls are now consolidated in MapTopRightControls.
 class MapBottomRightControls extends StatelessWidget {
   const MapBottomRightControls({
     required this.session,
@@ -506,183 +774,5 @@ class MapBottomRightControls extends StatelessWidget {
   final VoidCallback onDirectionsTap;
 
   @override
-  Widget build(BuildContext context) {
-    final following = session.follow && session.location.fix != null;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        _CircleControlButton(
-          key: const Key('map-zoom-in'),
-          tooltip: 'Zoom in',
-          icon: LucideIcons.plus,
-          onTap: () => session.focus(
-            session.cameraLat,
-            session.cameraLng,
-            zoom: (session.cameraZoom + 1).clamp(3, 19),
-          ),
-        ),
-        const SizedBox(height: 8),
-        _CircleControlButton(
-          key: const Key('map-zoom-out'),
-          tooltip: 'Zoom out',
-          icon: LucideIcons.minus,
-          onTap: () => session.focus(
-            session.cameraLat,
-            session.cameraLng,
-            zoom: (session.cameraZoom - 1).clamp(3, 19),
-          ),
-        ),
-        const SizedBox(height: 10),
-        _RoundedControlButton(
-          key: const Key('map-locate-button'),
-          tooltip: 'Recenter on my location',
-          icon: LucideIcons.locateFixed,
-          background: SthavyaColors.surface,
-          foreground: following ? SthavyaColors.primary : SthavyaColors.text,
-          onTap: session.recenter,
-        ),
-        const SizedBox(height: 10),
-        _RoundedControlButton(
-          key: const Key('map-directions-fab'),
-          tooltip: 'Directions',
-          icon: LucideIcons.cornerUpRight,
-          background: SthavyaColors.primary,
-          foreground: Colors.white,
-          onTap: onDirectionsTap,
-        ),
-      ],
-    );
-  }
-}
-
-class _CircleControlButton extends StatelessWidget {
-  const _CircleControlButton({
-    required this.tooltip,
-    required this.icon,
-    required this.onTap,
-    this.label,
-    this.active = false,
-    super.key,
-  });
-
-  final String tooltip;
-  final IconData icon;
-  final VoidCallback onTap;
-  final String? label;
-  final bool active;
-
-  @override
-  Widget build(BuildContext context) {
-    final background = active ? SthavyaColors.primary : SthavyaColors.surface;
-    final foreground = active ? Colors.white : SthavyaColors.text;
-    return Tooltip(
-      message: tooltip,
-      child: Material(
-        color: background,
-        elevation: 3,
-        shadowColor: Colors.black.withValues(alpha: 0.2),
-        shape: CircleBorder(
-          side: BorderSide(
-            color: active ? SthavyaColors.primaryPressed : SthavyaColors.border,
-          ),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          customBorder: const CircleBorder(),
-          child: SizedBox(
-            width: 44,
-            height: 44,
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(icon, size: label == null ? 19 : 16, color: foreground),
-                if (label != null)
-                  Text(
-                    label!,
-                    style: TextStyle(
-                      fontSize: 9,
-                      fontWeight: FontWeight.w700,
-                      color: foreground,
-                      height: 1.05,
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _CircleControlFace extends StatelessWidget {
-  const _CircleControlFace({
-    required this.icon,
-    this.foreground = SthavyaColors.text,
-  });
-
-  final IconData icon;
-  final Color foreground;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 44,
-      height: 44,
-      decoration: BoxDecoration(
-        color: SthavyaColors.surface,
-        shape: BoxShape.circle,
-        border: Border.all(color: SthavyaColors.border),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.14),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Icon(icon, size: 19, color: foreground),
-    );
-  }
-}
-
-class _RoundedControlButton extends StatelessWidget {
-  const _RoundedControlButton({
-    required this.tooltip,
-    required this.icon,
-    required this.background,
-    required this.foreground,
-    required this.onTap,
-    super.key,
-  });
-
-  final String tooltip;
-  final IconData icon;
-  final Color background;
-  final Color foreground;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Tooltip(
-      message: tooltip,
-      child: Material(
-        color: background,
-        elevation: 4,
-        shadowColor: Colors.black.withValues(alpha: 0.22),
-        borderRadius: BorderRadius.circular(16),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(16),
-          child: SizedBox(
-            width: 50,
-            height: 50,
-            child: Icon(icon, size: 22, color: foreground),
-          ),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => const SizedBox.shrink();
 }

@@ -50,7 +50,14 @@ class SupabaseBookingRepository implements BookingRepository {
       method: HttpMethod.post,
       body: {'reason': reason},
     );
-    return BookingRecord.fromJson(_dataFrom(response.data));
+    final raw = _dataFrom(response.data);
+    if (raw is Map<String, dynamic> &&
+        (raw['listing_id'] == null ||
+            raw['start_at'] == null ||
+            raw['end_at'] == null)) {
+      return getBookingDetail(bookingId);
+    }
+    return BookingRecord.fromJson(raw);
   }
 
   Future<FunctionResponse> _invoke(

@@ -36,14 +36,14 @@ class _AuthScreenState extends State<AuthScreen> {
   @override
   Widget build(BuildContext context) {
     final title = switch (_flow) {
-      _AuthFlow.signIn => 'Welcome back',
-      _AuthFlow.signUp => 'Create your account',
-      _AuthFlow.recoverPassword => 'Reset your password',
+      _AuthFlow.signIn => 'Sign in',
+      _AuthFlow.signUp => 'Create account',
+      _AuthFlow.recoverPassword => 'Reset password',
     };
     final subtitle = switch (_flow) {
-      _AuthFlow.signIn => 'Sign in to find or manage parking bays.',
-      _AuthFlow.signUp => 'Set up a DEMO driver or owner profile in seconds.',
-      _AuthFlow.recoverPassword => 'Enter your email and we will send a link.',
+      _AuthFlow.signIn => 'Find or manage private parking bays.',
+      _AuthFlow.signUp => 'Set up a sample driver or owner profile.',
+      _AuthFlow.recoverPassword => 'Enter your email to get a reset link.',
     };
 
     return Scaffold(
@@ -70,7 +70,7 @@ class _AuthScreenState extends State<AuthScreen> {
                             ?.copyWith(letterSpacing: -0.3),
                       ),
                       const SizedBox(height: 6),
-                      const SthavyaDemoBadge(label: 'DEMO · No payment'),
+                      const SthavyaDemoBadge(label: 'DEMO'),
                     ],
                   ).sthavyaFadeSlide(context),
                   const SizedBox(height: SthavyaSpacing.xxl),

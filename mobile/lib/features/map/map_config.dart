@@ -4,17 +4,22 @@
 abstract final class MapConfig {
   static const lightStyleUrl = String.fromEnvironment(
     'MAP_STYLE_LIGHT_URL',
-    defaultValue: 'https://tiles.openfreemap.org/styles/liberty',
+    defaultValue: 'assets/map/sthavya_light.json',
+  );
+
+  static const threeDStyleUrl = String.fromEnvironment(
+    'MAP_STYLE_3D_URL',
+    defaultValue: 'assets/map/sthavya_3d.json',
   );
 
   static const darkStyleUrl = String.fromEnvironment(
     'MAP_STYLE_DARK_URL',
-    defaultValue: 'https://tiles.openfreemap.org/styles/dark',
+    defaultValue: 'assets/map/sthavya_dark.json',
   );
 
   static const mutedStyleUrl = String.fromEnvironment(
     'MAP_STYLE_MUTED_URL',
-    defaultValue: 'https://tiles.openfreemap.org/styles/positron',
+    defaultValue: 'assets/map/sthavya_light.json',
   );
 
   static const satelliteTileUrl = String.fromEnvironment(
