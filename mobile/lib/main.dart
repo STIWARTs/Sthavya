@@ -1,6 +1,36 @@
 import 'package:flutter/widgets.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:sthavya_mobile/app/sthavya_app.dart';
+import 'package:sthavya_mobile/app/supabase_configuration_screen.dart';
+import 'package:sthavya_mobile/features/auth/data/secure_auth_storage.dart';
+import 'package:sthavya_mobile/features/auth/data/supabase_auth_repository.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
-void main() {
-  runApp(const SthavyaApp());
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  const supabaseUrl = String.fromEnvironment('SUPABASE_URL');
+  const supabaseAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
+  if (supabaseUrl.isEmpty || supabaseAnonKey.isEmpty) {
+    runApp(const SupabaseConfigurationScreen());
+    return;
+  }
+
+  final authStorage = SecureAuthStorage(
+    const FlutterSecureStorage(),
+    'sthavya.auth.session',
+  );
+  await Supabase.initialize(
+    url: supabaseUrl,
+    publishableKey: supabaseAnonKey,
+    authOptions: FlutterAuthClientOptions(
+      localStorage: authStorage,
+      pkceAsyncStorage: authStorage,
+    ),
+  );
+
+  runApp(
+    SthavyaApp(
+      authRepository: SupabaseAuthRepository(Supabase.instance.client),
+    ),
+  );
 }

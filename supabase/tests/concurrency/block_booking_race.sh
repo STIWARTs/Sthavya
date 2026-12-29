@@ -51,11 +51,9 @@ values (
   '$driver_id', 'authenticated', 'authenticated',
   'm03-race-driver@sthavya.invalid', '', now(),
   '{"provider":"email","providers":["email"]}'::jsonb,
-  '{"full_name":"DEMO Race Driver"}'::jsonb,
+  '{"full_name":"DEMO Race Driver","account_type":"DRIVER"}'::jsonb,
   now(), now()
 );
-insert into public.profiles (id, account_type, full_name)
-values ('$driver_id', 'DRIVER', 'DEMO Race Driver');
 insert into public.parking_listings (
   id, owner_id, title, locality, parking_type, length_m, width_m,
   hourly_rate_paise, minimum_minutes, status, is_active, is_demo

@@ -1,8 +1,33 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:sthavya_mobile/app/home_screen.dart';
+import 'package:sthavya_mobile/features/auth/data/auth_repository.dart';
+import 'package:sthavya_mobile/features/auth/presentation/auth_screen.dart';
+import 'package:sthavya_mobile/features/auth/presentation/auth_view_model.dart';
+import 'package:sthavya_mobile/features/auth/presentation/password_update_screen.dart';
 
-class SthavyaApp extends StatelessWidget {
-  const SthavyaApp({super.key});
+class SthavyaApp extends StatefulWidget {
+  const SthavyaApp({required this.authRepository, super.key});
+
+  final AuthRepository authRepository;
+
+  @override
+  State<SthavyaApp> createState() => _SthavyaAppState();
+}
+
+class _SthavyaAppState extends State<SthavyaApp> {
+  late final AuthViewModel _viewModel;
+
+  @override
+  void initState() {
+    super.initState();
+    _viewModel = AuthViewModel(widget.authRepository)..initialize();
+  }
+
+  @override
+  void dispose() {
+    _viewModel.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -12,7 +37,24 @@ class SthavyaApp extends StatelessWidget {
         colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF175CD3)),
         useMaterial3: true,
       ),
-      home: const HomeScreen(),
+      home: AnimatedBuilder(
+        animation: _viewModel,
+        builder: (context, _) {
+          if (!_viewModel.isInitialized) {
+            return const Scaffold(
+              body: Center(child: CircularProgressIndicator()),
+            );
+          }
+          if (_viewModel.isPasswordRecovery) {
+            return PasswordUpdateScreen(viewModel: _viewModel);
+          }
+          final account = _viewModel.account;
+          if (account != null) {
+            return HomeScreen(account: account, viewModel: _viewModel);
+          }
+          return AuthScreen(viewModel: _viewModel);
+        },
+      ),
     );
   }
 }

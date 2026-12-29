@@ -1,0 +1,225 @@
+import 'dart:async';
+
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sthavya_mobile/app/sthavya_app.dart';
+import 'package:sthavya_mobile/features/auth/data/auth_repository.dart';
+import 'package:sthavya_mobile/features/auth/domain/auth_account.dart';
+
+void main() {
+  testWidgets(
+    'owner can use driver mode, sign out, sign in and request reset',
+    (tester) async {
+      final repository = _FakeAuthRepository();
+      addTearDown(repository.dispose);
+      await tester.pumpWidget(SthavyaApp(authRepository: repository));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Create an account'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('register-name')),
+        'Demo Owner',
+      );
+      await tester.enterText(
+        find.byKey(const Key('auth-email')),
+        'owner@example.test',
+      );
+      await tester.enterText(
+        find.byKey(const Key('auth-password')),
+        'DemoPassword123',
+      );
+      await tester.tap(find.byKey(const Key('register-account-type')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Owner').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Create account'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Owner dashboard'), findsOneWidget);
+      await tester.tap(find.text('About'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('STHAVYA is a demo parking marketplace foundation.'),
+        findsOneWidget,
+      );
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('switch-account-mode')));
+      await tester.pumpAndSettle();
+      expect(find.text('Driver dashboard'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('switch-account-mode')));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('open-profile')));
+      await tester.pumpAndSettle();
+      expect(find.text('Account type: Owner'), findsOneWidget);
+      await tester.tap(find.text('Sign out'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('auth-submit')), findsOneWidget);
+
+      await tester.enterText(
+        find.byKey(const Key('auth-email')),
+        'owner@example.test',
+      );
+      await tester.enterText(
+        find.byKey(const Key('auth-password')),
+        'DemoPassword123',
+      );
+      await tester.tap(find.byKey(const Key('auth-submit')));
+      await tester.pumpAndSettle();
+      expect(find.text('Owner dashboard'), findsOneWidget);
+      expect(repository.signInCalls, 1);
+
+      await tester.tap(find.byKey(const Key('open-profile')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Sign out'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Forgot password?'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('auth-email')),
+        'owner@example.test',
+      );
+      await tester.tap(find.text('Send reset link'));
+      await tester.pumpAndSettle();
+
+      expect(repository.passwordResetRequested, isTrue);
+      expect(
+        find.text(
+          'If an account exists for that email, a reset link has been sent.',
+        ),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets('password recovery session allows choosing a new password', (
+    tester,
+  ) async {
+    final repository = _FakeAuthRepository();
+    addTearDown(repository.dispose);
+    await tester.pumpWidget(SthavyaApp(authRepository: repository));
+    await tester.pumpAndSettle();
+
+    repository.emitRecovery();
+    await tester.pumpAndSettle();
+    expect(find.text('Choose a new password'), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(const Key('new-password')),
+      'UpdatedPassword123',
+    );
+    await tester.tap(find.text('Update password'));
+    await tester.pumpAndSettle();
+
+    expect(repository.passwordUpdated, isTrue);
+    expect(find.text('Driver dashboard'), findsOneWidget);
+  });
+
+  testWidgets('sign-in validates required credentials before calling auth', (
+    tester,
+  ) async {
+    final repository = _FakeAuthRepository();
+    addTearDown(repository.dispose);
+    await tester.pumpWidget(SthavyaApp(authRepository: repository));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('auth-submit')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Enter your email'), findsOneWidget);
+    expect(repository.signInCalls, 0);
+  });
+}
+
+class _FakeAuthRepository implements AuthRepository {
+  final _authChanges = StreamController<AuthSessionUpdate>.broadcast(
+    sync: true,
+  );
+  final Map<String, ({String password, AuthAccount account})> _accounts = {};
+  AuthSessionUpdate _current = const AuthSessionUpdate(account: null);
+  int signInCalls = 0;
+  bool passwordResetRequested = false;
+  bool passwordUpdated = false;
+
+  @override
+  Stream<AuthSessionUpdate> get authStateChanges => _authChanges.stream;
+
+  @override
+  Future<AuthSessionUpdate> restoreSession() async => _current;
+
+  @override
+  Future<bool> signUp({
+    required String fullName,
+    required String email,
+    required String password,
+    required AccountType accountType,
+  }) async {
+    final account = AuthAccount(
+      id: email,
+      email: email,
+      fullName: fullName,
+      accountType: accountType,
+    );
+    _accounts[email] = (password: password, account: account);
+    _emit(AuthSessionUpdate(account: account));
+    return true;
+  }
+
+  @override
+  Future<void> signIn({required String email, required String password}) async {
+    signInCalls++;
+    final registered = _accounts[email];
+    if (registered == null || registered.password != password) {
+      throw StateError('Unexpected fake sign-in credentials.');
+    }
+    _emit(AuthSessionUpdate(account: registered.account));
+  }
+
+  @override
+  Future<void> signOut() async {
+    _emit(const AuthSessionUpdate(account: null));
+  }
+
+  @override
+  Future<void> requestPasswordReset(String email) async {
+    passwordResetRequested = true;
+  }
+
+  @override
+  Future<void> updatePassword(String password) async {
+    passwordUpdated = true;
+    _emit(
+      AuthSessionUpdate(
+        account: const AuthAccount(
+          id: 'demo-driver',
+          email: 'driver@example.test',
+          fullName: 'Demo Driver',
+          accountType: AccountType.driver,
+        ),
+      ),
+    );
+  }
+
+  void emitRecovery() {
+    _emit(
+      const AuthSessionUpdate(
+        account: AuthAccount(
+          id: 'demo-driver',
+          email: 'driver@example.test',
+          fullName: 'Demo Driver',
+          accountType: AccountType.driver,
+        ),
+        isPasswordRecovery: true,
+      ),
+    );
+  }
+
+  void _emit(AuthSessionUpdate update) {
+    _current = update;
+    _authChanges.add(update);
+  }
+
+  Future<void> dispose() => _authChanges.close();
+}

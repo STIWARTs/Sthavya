@@ -1,0 +1,100 @@
+import 'package:flutter/widgets.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:integration_test/integration_test.dart';
+import 'package:sthavya_mobile/app/sthavya_app.dart';
+import 'package:sthavya_mobile/features/auth/data/secure_auth_storage.dart';
+import 'package:sthavya_mobile/features/auth/data/supabase_auth_repository.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+void main() {
+  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets(
+    'local owner account can sign in, switch modes and request reset',
+    (tester) async {
+      const supabaseUrl = String.fromEnvironment('SUPABASE_URL');
+      const supabaseAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
+      final backendUri = Uri.parse(supabaseUrl);
+      if (!{'10.0.2.2', '127.0.0.1', 'localhost'}.contains(backendUri.host)) {
+        throw StateError('Account-flow smoke test must use local Supabase.');
+      }
+      if (supabaseAnonKey.isEmpty) {
+        throw StateError('Pass the local Supabase anon key with dart-define.');
+      }
+
+      final authStorage = SecureAuthStorage(
+        const FlutterSecureStorage(),
+        'sthavya.auth.session',
+      );
+      await Supabase.initialize(
+        url: supabaseUrl,
+        publishableKey: supabaseAnonKey,
+        authOptions: FlutterAuthClientOptions(
+          localStorage: authStorage,
+          pkceAsyncStorage: authStorage,
+        ),
+      );
+      await tester.pumpWidget(
+        SthavyaApp(
+          authRepository: SupabaseAuthRepository(Supabase.instance.client),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final email =
+          'demo-m04-${DateTime.now().microsecondsSinceEpoch}@sthavya.invalid';
+      const password = 'SthavyaDemo123!';
+
+      await tester.tap(find.text('Create an account'));
+      await tester.pumpAndSettle();
+      await _enter(tester, const Key('register-name'), 'DEMO M04 Owner');
+      await _enter(tester, const Key('auth-email'), email);
+      await _enter(tester, const Key('auth-password'), password);
+      await tester.tap(find.byKey(const Key('register-account-type')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Owner').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Create account'));
+      await tester.pumpAndSettle();
+      expect(find.text('Owner dashboard'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('switch-account-mode')));
+      await tester.pumpAndSettle();
+      expect(find.text('Driver dashboard'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('switch-account-mode')));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('open-profile')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Sign out'));
+      await tester.pumpAndSettle();
+      await _enter(tester, const Key('auth-email'), email);
+      await _enter(tester, const Key('auth-password'), password);
+      await tester.tap(find.text('Sign in').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Owner dashboard'), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('open-profile')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Sign out'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Forgot password?'));
+      await tester.pumpAndSettle();
+      await _enter(tester, const Key('auth-email'), email);
+      await tester.tap(find.text('Send reset link'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'If an account exists for that email, a reset link has been sent.',
+        ),
+        findsOneWidget,
+      );
+    },
+  );
+}
+
+Future<void> _enter(WidgetTester tester, Key field, String value) async {
+  await tester.ensureVisible(find.byKey(field));
+  await tester.enterText(find.byKey(field), value);
+}
