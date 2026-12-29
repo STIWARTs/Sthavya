@@ -66,16 +66,9 @@ values (
   '',
   now(),
   '{"provider":"email","providers":["email"]}'::jsonb,
-  '{"full_name":"DEMO Schedule Driver"}'::jsonb,
+  '{"full_name":"DEMO Schedule Driver","account_type":"DRIVER"}'::jsonb,
   now(),
   now()
-);
-
-insert into public.profiles (id, account_type, full_name)
-values (
-  '10000000-0000-4000-8000-000000000002',
-  'DRIVER',
-  'DEMO Schedule Driver'
 );
 
 insert into public.parking_listings (

@@ -18,17 +18,9 @@ values (
   '',
   now(),
   '{"provider":"email","providers":["email"]}'::jsonb,
-  '{"full_name":"DEMO Owner"}'::jsonb,
+  '{"full_name":"DEMO Owner","account_type":"OWNER"}'::jsonb,
   now(),
   now()
-)
-on conflict (id) do nothing;
-
-insert into public.profiles (id, account_type, full_name)
-values (
-  '10000000-0000-4000-8000-000000000001',
-  'OWNER',
-  'DEMO Owner'
 )
 on conflict (id) do nothing;
 

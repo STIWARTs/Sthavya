@@ -11,7 +11,7 @@ STHAVYA is an Android-first demo parking marketplace built from the approved M01
 
 The provisional Android application ID is `com.example.sthavya_mobile`. It will be replaced before production distribution.
 
-## M01 commands
+## Mobile commands
 
 Run from the repository root:
 
@@ -19,13 +19,35 @@ Run from the repository root:
 flutter --version
 cd mobile
 flutter pub get
-dart format --output=none --set-exit-if-changed lib test
+dart format --output=none --set-exit-if-changed lib test integration_test
 flutter analyze
 flutter test
 flutter build apk --debug
 ```
 
 The debug APK is written to `mobile/build/app/outputs/flutter-apk/app-debug.apk`.
+
+### M04 local account flow
+
+Start the local Supabase stack and apply its migrations before launching the app. On an Android emulator, the host machine is reachable at `10.0.2.2`; use the anon key displayed by `supabase status`:
+
+```bash
+flutter run \
+  --dart-define=SUPABASE_URL=http://10.0.2.2:54321 \
+  --dart-define=SUPABASE_ANON_KEY=<local-anon-key>
+```
+
+The app stores auth sessions and PKCE verifiers in platform secure storage. Email/password registration supports DRIVER and OWNER accounts; ADMIN accounts are provisioned separately. No phone number is collected.
+
+Run the M04 Android account-flow smoke test against the local stack with:
+
+```bash
+flutter test integration_test/account_flow_test.dart -d <android-device-id> \
+  --dart-define=SUPABASE_URL=http://10.0.2.2:54321 \
+  --dart-define=SUPABASE_ANON_KEY=<local-anon-key>
+```
+
+The smoke test creates a uniquely named synthetic `DEMO` account in the local database and exercises registration, role switching, sign-out, sign-in and password-reset request.
 
 ## Local Supabase backend (M02)
 

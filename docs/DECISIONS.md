@@ -68,9 +68,9 @@ Sources checked on 2026-12-29
 
 ## ADR 07 — Compatibility baseline
 
-Use Flutter 3.50.4 stable with its bundled Dart 3.14.4, Android API 24 minimum, and the SDK-generated Android build tooling. Candidate integration versions are `supabase_flutter 2.18.6`, `google_maps_flutter 2.20.1`, `image_picker 1.2.4` and `qr_flutter 4.1.0`. Their published minimum SDKs fit the selected Flutter/Dart pair. Add each package when its feature is implemented.
+Use Flutter 3.50.4 stable with its bundled Dart 3.14.4, Android API 24 minimum, and the SDK-generated Android build tooling. Candidate integration versions are `supabase_flutter 2.18.6`, `flutter_secure_storage 11.2.0`, `google_maps_flutter 2.20.1`, `image_picker 1.2.4` and `qr_flutter 4.1.0`. Their published minimum SDKs fit the selected Flutter/Dart pair. Add each package when its feature is implemented. Auth sessions and PKCE verifiers use platform secure storage rather than shared preferences.
 
-Use Node 24.24.0 LTS for the admin. The checked candidate set is React and React DOM 19.3.1, Vite 8.4.6, `@vitejs/plugin-react 6.4.0`, TypeScript 5.9.3, Vitest 5.1.2, jsdom 31.3.0, and `@supabase/supabase-js 2.121.0`. Vite and Vitest accept Node 24.24.0. A temporary npm lockfile resolution with Node 24.24.0 and strict engine checks succeeded. The Flutter check was against published SDK constraints, with no Flutter build run because the SDK is absent from this workspace. Resolve and lock the full Dart dependency graph on the first relevant milestone. No application builds have been executed.
+Use Node 24.24.0 LTS for the admin. The checked candidate set is React and React DOM 19.3.1, Vite 8.4.6, `@vitejs/plugin-react 6.4.0`, TypeScript 5.9.3, Vitest 5.1.2, jsdom 31.3.0, and `@supabase/supabase-js 2.121.0`. Vite and Vitest accept Node 24.24.0. A temporary npm lockfile resolution with Node 24.24.0 and strict engine checks succeeded. M04 resolved and locked the Dart dependency graph with Flutter 3.50.4/Dart 3.14.4; Flutter analysis, widget tests and the Android debug APK build passed. The local account-flow smoke test still requires a running local Auth/API stack and device.
 
 Use PostgreSQL 17, the Supabase CLI and local container runtime. Record the exact CLI version used when bootstrapping. Commit application lockfiles once generated. Recheck compatibility when upgrading.
 
@@ -80,6 +80,7 @@ Sources checked on 2026-12-29
 - [Flutter supported platforms](https://docs.flutter.dev/reference/supported-platforms)
 - [Flutter release metadata](https://storage.googleapis.com/flutter_infra_release/releases/releases_linux.json)
 - [Supabase Flutter 2.18.6](https://pub.dev/packages/supabase_flutter/versions/2.18.6)
+- [Flutter Secure Storage 11.2.0](https://pub.dev/packages/flutter_secure_storage/versions/11.2.0)
 - [Google Maps Flutter versions](https://pub.dev/packages/google_maps_flutter/versions)
 - [Image Picker 1.2.4](https://pub.dev/packages/image_picker/versions/1.2.4)
 - [QR Flutter 4.1.0](https://pub.dev/packages/qr_flutter/versions/4.1.0)
