@@ -62,12 +62,12 @@ class _AuthScreenState extends State<AuthScreen> {
                   Column(
                     children: [
                       const SthavyaBrandMark(size: 56),
-                      const SizedBox(height: SthavyaSpacing.md),
+                      const SizedBox(height: SthavyaSpacing.sm),
                       Text(
                         'STHAVYA',
                         textAlign: TextAlign.center,
                         style: Theme.of(context).textTheme.headlineLarge
-                            ?.copyWith(letterSpacing: 0.6),
+                            ?.copyWith(letterSpacing: -0.3),
                       ),
                       const SizedBox(height: 6),
                       const SthavyaDemoBadge(label: 'DEMO · No payment'),

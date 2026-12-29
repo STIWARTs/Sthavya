@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
+  CarFront,
   CheckCircle2,
   FileText,
   Image,
@@ -168,17 +169,17 @@ export function ReviewQueuePage({
   }
 
   return (
-    <div className="flex h-full flex-1 flex-col gap-6">
+    <div className="mx-auto w-full max-w-5xl space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="font-heading text-2xl font-bold text-ink">
+          <h1 className="font-heading text-xl font-bold text-ink">
             Review queue
           </h1>
-          <p className="text-sm text-ink-secondary">
+          <p className="text-xs text-ink-secondary">
             {filtered.length} DEMO submission{filtered.length === 1 ? "" : "s"}
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-1.5 rounded-full border border-border-strong bg-white/60 p-1">
+        <div className="flex flex-wrap items-center gap-1 rounded-full border border-border bg-surface-muted/60 p-1">
           {statusTabs.map((tab) => {
             const selectedTab = statusFilter === tab.value;
             return (
@@ -186,9 +187,9 @@ export function ReviewQueuePage({
                 key={tab.value}
                 type="button"
                 onClick={() => setStatusFilter(tab.value)}
-                className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+                className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
                   selectedTab
-                    ? "bg-ink text-white shadow-xs"
+                    ? "bg-ink text-white"
                     : "text-ink-secondary hover:bg-white hover:text-ink"
                 }`}
               >
@@ -202,7 +203,7 @@ export function ReviewQueuePage({
       {error && (
         <div
           role="alert"
-          className="flex items-center gap-2 rounded-2xl border border-error-border bg-error-soft px-4 py-3 text-sm font-medium text-error"
+          className="flex items-center gap-2 rounded-xl border border-error-border bg-error-soft px-4 py-2.5 text-sm font-medium text-error"
         >
           <AlertCircle className="h-4 w-4 shrink-0" />
           {error}
@@ -212,7 +213,7 @@ export function ReviewQueuePage({
       {notice && (
         <div
           role="status"
-          className="flex items-center gap-2 rounded-2xl border border-success-border bg-success-soft px-4 py-3 text-sm font-medium text-success"
+          className="flex items-center gap-2 rounded-xl border border-success-border bg-success-soft px-4 py-2.5 text-sm font-medium text-success"
         >
           <CheckCircle2 className="h-4 w-4 shrink-0" />
           {notice}
@@ -220,113 +221,59 @@ export function ReviewQueuePage({
       )}
 
       {loading ? (
-        <div className="spatial-tile rounded-[24px] p-10 text-center text-sm text-ink-secondary">
+        <div className="rounded-xl border border-border bg-white p-8 text-center text-sm text-ink-secondary">
           Loading submissions...
         </div>
       ) : filtered.length === 0 ? (
-        <div className="spatial-tile rounded-[24px] p-10 text-center text-sm text-ink-secondary">
+        <div className="rounded-xl border border-border bg-white p-8 text-center text-sm text-ink-secondary">
           No listings match this filter.
         </div>
       ) : (
-        <div className="grid flex-1 gap-6 lg:grid-cols-[minmax(0,1.35fr)_minmax(360px,0.85fr)]">
-          {/* Left Bento Column */}
-          <div className="flex flex-col gap-6 min-w-0">
-            {/* Hero Listing Preview Tile */}
+        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
+          {/* Left Column */}
+          <div className="min-w-0 space-y-4">
+            {/* Compact Listing Summary Card */}
             {selected && (
               <motion.section
                 key={selected.id}
-                initial={{ opacity: 0, y: 8 }}
+                initial={{ opacity: 0, y: 6 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.2 }}
-                className="spatial-tile relative flex flex-1 flex-col justify-between overflow-hidden rounded-[28px] p-7 sm:p-8"
+                transition={{ duration: 0.18 }}
+                className="rounded-xl border border-border bg-white p-5 space-y-4"
               >
-                <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center justify-between gap-3">
                   <StatusBadge status={selected.status} />
-                  <span className="rounded-full border border-border-strong bg-white/80 px-3.5 py-1 text-xs font-semibold text-ink-secondary">
+                  <span className="rounded-full border border-border bg-surface-muted/60 px-2.5 py-0.5 text-[11px] font-semibold text-ink-secondary">
                     DEMO · {selected.parking_type ?? "UNSPECIFIED"}
                   </span>
                 </div>
 
-                {/* Crisp minimalist parking bay graphic band */}
-                <div className="my-6 flex items-center justify-center rounded-2xl border border-primary-border/60 bg-gradient-to-br from-primary-soft via-white/80 to-sky-50 py-10">
-                  <svg
-                    viewBox="0 0 280 110"
-                    className="h-28 w-auto"
-                    fill="none"
-                    aria-hidden="true"
-                  >
-                    <rect
-                      x="24"
-                      y="24"
-                      width="232"
-                      height="68"
-                      rx="16"
-                      fill="#EFF4FF"
-                      stroke="#B2CCFF"
-                      strokeWidth="2"
-                    />
-                    <line
-                      x1="88"
-                      y1="36"
-                      x2="88"
-                      y2="80"
-                      stroke="#93C5FD"
-                      strokeWidth="3"
-                      strokeDasharray="6 5"
-                      strokeLinecap="round"
-                    />
-                    <line
-                      x1="192"
-                      y1="36"
-                      x2="192"
-                      y2="80"
-                      stroke="#93C5FD"
-                      strokeWidth="3"
-                      strokeDasharray="6 5"
-                      strokeLinecap="round"
-                    />
-                    <rect
-                      x="108"
-                      y="44"
-                      width="64"
-                      height="32"
-                      rx="10"
-                      fill="#FFFFFF"
-                      stroke="#175CD3"
-                      strokeWidth="2.5"
-                    />
-                    <path
-                      d="M118 44L124 32H156L162 44"
-                      stroke="#175CD3"
-                      strokeWidth="2.5"
-                      strokeLinejoin="round"
-                      fill="#DBEAFE"
-                    />
-                    <circle cx="122" cy="76" r="5" fill="#0F172A" />
-                    <circle cx="158" cy="76" r="5" fill="#0F172A" />
-                  </svg>
-                </div>
+                <div className="flex flex-wrap items-start gap-4">
+                  {/* Clean uniform-stroke icon */}
+                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-border bg-surface-muted/70 text-ink-secondary">
+                    <CarFront className="h-5 w-5" strokeWidth={1.75} />
+                  </div>
 
-                <div className="flex flex-wrap items-end justify-between gap-6">
-                  <div className="min-w-0">
-                    <h2 className="font-heading text-3xl font-bold text-ink">
+                  <div className="min-w-0 flex-1">
+                    <h2 className="font-sans text-lg font-semibold tracking-tight text-ink">
                       {selected.title ?? "Untitled draft"}
                     </h2>
-                    <p className="mt-2 max-w-xl text-sm text-ink-secondary">
+                    <p className="mt-1 text-sm text-ink-secondary">
                       {selected.description ?? "No description provided."}
                     </p>
-                    <div className="mt-3 flex items-center gap-1.5 text-sm font-medium text-ink-secondary">
-                      <MapPin className="h-4 w-4 text-ink-muted" />
+                    <div className="mt-2 flex items-center gap-1.5 text-xs font-medium text-ink-secondary">
+                      <MapPin className="h-3.5 w-3.5 text-ink-muted" />
                       <span>{selected.locality ?? "No locality"}</span>
                     </div>
                   </div>
-                  <div className="text-right">
-                    <div className="font-heading text-5xl font-bold text-ink tabular-nums">
+
+                  <div className="shrink-0 text-right">
+                    <div className="font-heading text-2xl font-bold text-ink tabular-nums">
                       {selected.hourly_rate_paise === null
                         ? "—"
                         : `₹${(selected.hourly_rate_paise / 100).toFixed(0)}`}
                     </div>
-                    <div className="mt-1 text-sm font-medium text-ink-muted">
+                    <div className="text-xs font-medium text-ink-muted">
                       per hour
                     </div>
                   </div>
@@ -334,23 +281,23 @@ export function ReviewQueuePage({
               </motion.section>
             )}
 
-            {/* Compact Bento Details Row */}
+            {/* Compact Details Row */}
             {selected && (
-              <div className="grid gap-6 sm:grid-cols-2">
-                <div className="spatial-tile rounded-[26px] p-7">
-                  <div className="text-xs font-semibold uppercase tracking-wide text-ink-muted">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="rounded-xl border border-border bg-white p-4">
+                  <div className="text-[11px] font-semibold uppercase tracking-wide text-ink-muted">
                     Dimensions & fit
                   </div>
-                  <div className="mt-3 font-heading text-2xl font-bold text-ink tabular-nums">
+                  <div className="mt-1.5 font-sans text-base font-semibold text-ink tabular-nums">
                     {selected.length_m && selected.width_m
                       ? `${selected.length_m}m × ${selected.width_m}m`
                       : "Missing"}
                   </div>
-                  <div className="mt-3 flex flex-wrap gap-2">
+                  <div className="mt-2 flex flex-wrap gap-1.5">
                     {selected.vehicle_types.map((type) => (
                       <span
                         key={type}
-                        className="rounded-full border border-border-strong bg-white px-3 py-1 text-xs font-semibold text-ink-secondary"
+                        className="rounded-full border border-border bg-surface-muted/50 px-2.5 py-0.5 text-[11px] font-semibold text-ink-secondary"
                       >
                         {type}
                       </span>
@@ -358,11 +305,11 @@ export function ReviewQueuePage({
                   </div>
                 </div>
 
-                <div className="spatial-tile rounded-[26px] p-7">
-                  <div className="text-xs font-semibold uppercase tracking-wide text-ink-muted">
+                <div className="rounded-xl border border-border bg-white p-4">
+                  <div className="text-[11px] font-semibold uppercase tracking-wide text-ink-muted">
                     Operating hours
                   </div>
-                  <div className="mt-3 text-base font-semibold leading-relaxed text-ink tabular-nums">
+                  <div className="mt-1.5 text-sm font-semibold leading-snug text-ink tabular-nums">
                     {selected.hours
                       .map(
                         (h) =>
@@ -370,22 +317,22 @@ export function ReviewQueuePage({
                       )
                       .join(" · ") || "None"}
                   </div>
-                  <div className="mt-2 text-xs font-medium text-ink-muted">
+                  <div className="mt-1 text-xs text-ink-muted">
                     {selected.time_zone}
                   </div>
                 </div>
               </div>
             )}
 
-            {/* Media + Queue Switcher Row */}
+            {/* Media Row */}
             {selected && (
-              <div className="grid gap-6 sm:grid-cols-2">
-                <div className="spatial-tile rounded-[26px] p-7">
-                  <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-ink-muted">
-                    <Image className="h-4 w-4" />
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="rounded-xl border border-border bg-white p-4">
+                  <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-ink-muted">
+                    <Image className="h-3.5 w-3.5" />
                     Photos ({selected.photos.length}/5)
                   </div>
-                  <ul className="mt-3 space-y-1.5 text-sm font-medium text-ink-secondary">
+                  <ul className="mt-2 space-y-1 text-xs font-medium text-ink-secondary">
                     {selected.photos.length === 0 ? (
                       <li>No photos attached.</li>
                     ) : (
@@ -399,12 +346,12 @@ export function ReviewQueuePage({
                   </ul>
                 </div>
 
-                <div className="spatial-tile rounded-[26px] p-7">
-                  <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-ink-muted">
-                    <FileText className="h-4 w-4" />
+                <div className="rounded-xl border border-border bg-white p-4">
+                  <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-ink-muted">
+                    <FileText className="h-3.5 w-3.5" />
                     Attachment ({selected.documents.length})
                   </div>
-                  <ul className="mt-3 space-y-2.5 text-sm text-ink-secondary">
+                  <ul className="mt-2 space-y-2 text-xs text-ink-secondary">
                     {selected.documents.length === 0 ? (
                       <li>None attached.</li>
                     ) : (
@@ -413,16 +360,16 @@ export function ReviewQueuePage({
                           key={doc.id}
                           className="flex flex-wrap items-center justify-between gap-2"
                         >
-                          <span className="text-xs font-semibold text-ink">
+                          <span className="font-semibold text-ink">
                             {doc.document_type} · {doc.review_status}
                           </span>
-                          <div className="flex gap-2">
+                          <div className="flex gap-1.5">
                             <button
                               type="button"
                               onClick={() =>
                                 handleDocumentReview(doc.id, "ACCEPT")
                               }
-                              className="rounded-full bg-success-soft px-3 py-1 text-xs font-semibold text-success"
+                              className="rounded-full bg-success-soft px-2.5 py-0.5 text-[11px] font-semibold text-success"
                             >
                               Accept
                             </button>
@@ -431,7 +378,7 @@ export function ReviewQueuePage({
                               onClick={() =>
                                 handleDocumentReview(doc.id, "REJECT")
                               }
-                              className="rounded-full bg-error-soft px-3 py-1 text-xs font-semibold text-error"
+                              className="rounded-full bg-error-soft px-2.5 py-0.5 text-[11px] font-semibold text-error"
                             >
                               Reject
                             </button>
@@ -446,7 +393,7 @@ export function ReviewQueuePage({
 
             {/* Queue list strip when there are multiple submissions */}
             {filtered.length > 1 && (
-              <div className="spatial-tile flex flex-wrap gap-2 rounded-[22px] p-3">
+              <div className="flex flex-wrap gap-2 rounded-xl border border-border bg-white p-2.5">
                 {filtered.map((item) => {
                   const isSelected = selected?.id === item.id;
                   return (
@@ -459,10 +406,10 @@ export function ReviewQueuePage({
                         setError(null);
                         setNotice(null);
                       }}
-                      className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+                      className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
                         isSelected
                           ? "bg-ink text-white"
-                          : "bg-white/70 text-ink-secondary hover:bg-white"
+                          : "bg-surface-muted text-ink-secondary hover:text-ink"
                       }`}
                     >
                       {item.title ?? "Untitled draft"}
@@ -473,70 +420,68 @@ export function ReviewQueuePage({
             )}
           </div>
 
-          {/* Right Bento Column: Decision Panel */}
-          <aside className="spatial-tile flex h-full flex-col justify-between rounded-[28px] p-8 space-y-6">
-            <div className="space-y-5">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="font-heading text-2xl font-bold text-ink">
-                  Review decision
-                </h2>
-                <span className="rounded-full border border-border-strong bg-white px-3 py-1 text-xs font-semibold text-ink-secondary">
-                  {selected?.owner_name ?? "—"}
-                </span>
-              </div>
-
-              <p className="text-sm leading-relaxed text-ink-secondary">
-                Approval verifies completeness only and does not establish
-                property title.
-              </p>
-
-              {selected?.review_note && (
-                <div className="rounded-2xl bg-white/75 p-4 text-sm text-ink-secondary">
-                  <strong className="text-ink">Last note:</strong>{" "}
-                  {selected.review_note}
-                </div>
-              )}
-
-              <div>
-                <label
-                  htmlFor="review-reason"
-                  className="mb-2 block text-xs font-semibold uppercase tracking-wide text-ink-muted"
-                >
-                  Reason (required)
-                </label>
-                <textarea
-                  id="review-reason"
-                  rows={6}
-                  value={reason}
-                  onChange={(e) => setReason(e.target.value)}
-                  placeholder="Write a clear reason for this decision..."
-                  className="w-full resize-none rounded-2xl border border-border-strong bg-white/90 p-4 text-sm text-ink outline-none transition placeholder:text-ink-muted focus:border-primary focus:bg-white focus:ring-3 focus:ring-primary/15"
-                />
-              </div>
+          {/* Right Column: Compact Decision Panel */}
+          <aside className="rounded-xl border border-border bg-white p-5 space-y-4 lg:sticky lg:top-6">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-sans text-base font-semibold tracking-tight text-ink">
+                Review decision
+              </h2>
+              <span className="rounded-full border border-border bg-surface-muted/60 px-2.5 py-0.5 text-[11px] font-semibold text-ink-secondary">
+                {selected?.owner_name ?? "—"}
+              </span>
             </div>
 
-            <div className="flex flex-col gap-3 pt-2">
+            <p className="text-xs leading-relaxed text-ink-secondary">
+              Approval verifies completeness only and does not establish
+              property title.
+            </p>
+
+            {selected?.review_note && (
+              <div className="rounded-lg bg-surface-muted p-3 text-xs text-ink-secondary">
+                <strong className="text-ink">Last note:</strong>{" "}
+                {selected.review_note}
+              </div>
+            )}
+
+            <div>
+              <label
+                htmlFor="review-reason"
+                className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wide text-ink-muted"
+              >
+                Reason (required)
+              </label>
+              <textarea
+                id="review-reason"
+                rows={3}
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                placeholder="Write a clear reason for this decision..."
+                className="w-full resize-none rounded-lg border border-border bg-white p-3 text-sm text-ink outline-none transition placeholder:text-ink-muted focus:border-primary focus:ring-2 focus:ring-primary/15"
+              />
+            </div>
+
+            <div className="flex flex-col gap-2 pt-1">
               <button
                 type="button"
                 disabled={
                   !selected || submitting || selected.status !== "PENDING"
                 }
                 onClick={() => handleReview("APPROVE")}
-                className="inline-flex h-13 w-full items-center justify-center gap-2 rounded-full bg-primary text-base font-semibold text-white shadow-sm transition hover:bg-primary-pressed disabled:cursor-not-allowed disabled:bg-ink/15 disabled:text-ink-muted"
+                className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-lg bg-primary text-sm font-semibold text-white transition hover:bg-primary-pressed disabled:cursor-not-allowed disabled:bg-ink/10 disabled:text-ink-muted"
               >
-                <CheckCircle2 className="h-5 w-5" />
+                <CheckCircle2 className="h-4 w-4" />
                 Approve
               </button>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
                   disabled={
                     !selected || submitting || selected.status !== "PENDING"
                   }
                   onClick={() => handleReview("REJECT")}
-                  className="inline-flex h-12 items-center justify-center gap-1.5 rounded-full border border-error-border bg-error-soft text-sm font-semibold text-error transition hover:bg-error-border/50 disabled:cursor-not-allowed disabled:border-border disabled:bg-ink/10 disabled:text-ink-muted"
+                  className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-error-border bg-error-soft text-xs font-semibold text-error transition hover:bg-error-border/50 disabled:cursor-not-allowed disabled:border-border disabled:bg-ink/5 disabled:text-ink-muted"
                 >
-                  <AlertCircle className="h-4 w-4" />
+                  <AlertCircle className="h-3.5 w-3.5" />
                   Reject
                 </button>
                 <button
@@ -548,9 +493,9 @@ export function ReviewQueuePage({
                       selected.status !== "PENDING")
                   }
                   onClick={handleSuspend}
-                  className="inline-flex h-12 items-center justify-center gap-1.5 rounded-full border border-border-strong bg-white text-sm font-semibold text-ink transition hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-50"
+                  className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-border bg-white text-xs font-semibold text-ink transition hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  <ShieldAlert className="h-4 w-4" />
+                  <ShieldAlert className="h-3.5 w-3.5" />
                   Suspend listing
                 </button>
               </div>

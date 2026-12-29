@@ -40,6 +40,8 @@ dependencies:
   google_fonts: ^9.0.0
   image_picker: ^1.2.4
   qr_flutter: ^4.1.0
+  flutter_map: ^8.4.0
+  latlong2: ^0.10.1
 
 dev_dependencies:
   integration_test:
@@ -67,6 +69,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/svg/
+    - assets/images/
 
   # To add assets to your application, add an assets section, like this:
   # assets:

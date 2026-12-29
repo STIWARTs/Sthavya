@@ -1,5 +1,4 @@
 import 'package:flutter_animate/flutter_animate.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sthavya_mobile/app/theme/sthavya_theme.dart';
@@ -34,11 +33,12 @@ class SthavyaBrandMark extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SvgPicture.asset(
-      'assets/svg/sthavya_mark.svg',
+    return Image.asset(
+      'assets/images/Sthavya_Logo_Transparent.png',
       width: size,
       height: size,
-      semanticsLabel: 'STHAVYA logo',
+      fit: BoxFit.contain,
+      semanticLabel: 'STHAVYA logo',
     );
   }
 }
@@ -186,28 +186,28 @@ class SthavyaDemoBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: SthavyaColors.primarySoft,
+        color: SthavyaColors.surfaceMuted,
         borderRadius: BorderRadius.circular(SthavyaRadius.pill),
-        border: Border.all(color: SthavyaColors.primaryBorder),
+        border: Border.all(color: SthavyaColors.border),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           const Icon(
-            LucideIcons.sparkles,
-            size: 12,
-            color: SthavyaColors.primary,
+            LucideIcons.info,
+            size: 11,
+            color: SthavyaColors.textSecondary,
           ),
           const SizedBox(width: 4),
           Text(
             label,
             style: Theme.of(context).textTheme.labelSmall?.copyWith(
-              color: SthavyaColors.primary,
-              fontWeight: FontWeight.w700,
+              color: SthavyaColors.textSecondary,
+              fontWeight: FontWeight.w600,
               fontSize: 11,
-              letterSpacing: 0.3,
+              letterSpacing: 0.2,
             ),
           ),
         ],
@@ -304,13 +304,21 @@ class SthavyaEmptyState extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          SvgPicture.asset(
-            svgAsset,
-            width: 176,
-            height: 112,
-            semanticsLabel: title,
+          Container(
+            width: 56,
+            height: 56,
+            decoration: BoxDecoration(
+              color: SthavyaColors.surfaceMuted,
+              borderRadius: BorderRadius.circular(SthavyaRadius.card),
+              border: Border.all(color: SthavyaColors.border),
+            ),
+            child: const Icon(
+              LucideIcons.carFront,
+              size: 26,
+              color: SthavyaColors.textSecondary,
+            ),
           ),
-          const SizedBox(height: SthavyaSpacing.lg),
+          const SizedBox(height: SthavyaSpacing.md),
           Text(
             title,
             style: Theme.of(context).textTheme.titleLarge,

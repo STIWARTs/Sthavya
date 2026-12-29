@@ -46,6 +46,21 @@ class DiscoveryViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  void selectLocation(double latitude, double longitude) {
+    query = query.copyWith(
+      destinationLabel:
+          'Pin (${latitude.toStringAsFixed(4)}, ${longitude.toStringAsFixed(4)})',
+      latitude: latitude,
+      longitude: longitude,
+    );
+    notifyListeners();
+  }
+
+  void updateTimeWindow(DateTime startAt, DateTime endAt) {
+    query = query.copyWith(startAt: startAt, endAt: endAt);
+    notifyListeners();
+  }
+
   void updateVehicleType(String vehicleType) {
     query = query.copyWith(vehicleType: vehicleType);
     notifyListeners();
