@@ -9,6 +9,9 @@ import {
 } from "lucide-react";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { createDemoAdminApi } from "./api";
+import { BookingsPage } from "./components/BookingsPage";
+import { OverviewPage } from "./components/OverviewPage";
+import { ReportsPage } from "./components/ReportsPage";
 import { ReviewQueuePage } from "./components/ReviewQueuePage";
 import type { AdminApi } from "./types";
 
@@ -31,9 +34,6 @@ export function App({ api = defaultApi }: { api?: AdminApi }) {
   const [active, setActive] = useState<NavItem>("queue");
   const [searchOpen, setSearchOpen] = useState(false);
   const [globalQuery, setGlobalQuery] = useState("");
-
-  const activeItem =
-    navItems.find((item) => item.id === active) ?? navItems[0];
 
   return (
     <MotionConfig reducedMotion="user">
@@ -237,16 +237,12 @@ export function App({ api = defaultApi }: { api?: AdminApi }) {
           <main className="spatial-frame flex min-h-[calc(100vh-116px)] w-full flex-1 flex-col rounded-[36px] p-6 sm:p-8 lg:p-10 min-w-0">
             {active === "queue" ? (
               <ReviewQueuePage api={api} externalQuery={globalQuery} />
+            ) : active === "bookings" ? (
+              <BookingsPage />
+            ) : active === "reports" ? (
+              <ReportsPage />
             ) : (
-              <div className="spatial-tile flex flex-1 flex-col items-center justify-center rounded-[28px] p-10 text-center">
-                <h1 className="font-heading text-3xl font-bold text-ink">
-                  {activeItem.label}
-                </h1>
-                <p className="mt-2 max-w-md text-sm text-ink-secondary">
-                  Operational views for bookings, reports, and overview arrive
-                  in M13.
-                </p>
-              </div>
+              <OverviewPage />
             )}
           </main>
         </div>
