@@ -5,6 +5,12 @@ import {
   parseSuspendInput,
 } from "./admin_review_validation.ts";
 import {
+  parseBookingStatusFilter,
+  parseCancelBookingInput,
+  parseCheckInInput,
+  parseCreateBookingInput,
+} from "./booking_validation.ts";
+import {
   ApiError,
   parseListingDraftInput,
 } from "./listing_draft_validation.ts";
@@ -61,6 +67,122 @@ async function handleRequest(request: Request): Promise<Response> {
         throw new ApiError(404, "LISTING_NOT_FOUND", "Listing not found.");
       }
       return jsonResponse({ data: detail });
+    }
+
+    if (route.kind === "bookings" && request.method === "POST") {
+      const driverId = await requireAnyAccount(request);
+      const input = parseCreateBookingInput(await readJson(request));
+      const rows = await rpc("create_booking", {
+        p_driver_id: driverId,
+        p_request_id: input.request_id,
+        p_listing_id: input.listing_id,
+        p_start_at: input.start_at,
+        p_end_at: input.end_at,
+        p_vehicle_type: input.vehicle_type,
+        p_expected_amount_paise: input.expected_amount_paise,
+      }) as Array<Record<string, unknown>>;
+      const booking = rows[0];
+      const status = booking?.replayed === true ? 200 : 201;
+      return jsonResponse({ data: booking }, status);
+    }
+
+    if (route.kind === "bookings" && request.method === "GET") {
+      const driverId = await requireAnyAccount(request);
+      const url = new URL(request.url);
+      const status = parseBookingStatusFilter(url.searchParams.get("status"));
+      const limit = parsePaginationValue(url.searchParams.get("limit"), 20, 100);
+      const offset = parsePaginationValue(
+        url.searchParams.get("offset"),
+        0,
+        2_147_483_647,
+      );
+      const rows = await rpc("list_driver_bookings", {
+        p_driver_id: driverId,
+        p_status: status,
+        p_limit: limit + 1,
+        p_offset: offset,
+      });
+      if (!Array.isArray(rows)) {
+        throw new Error("Invalid booking list response.");
+      }
+      return jsonResponse({
+        data: rows.slice(0, limit),
+        next_offset: rows.length > limit ? offset + limit : null,
+      });
+    }
+
+    if (route.kind === "booking" && request.method === "GET") {
+      const actorId = await requireAnyAccount(request);
+      const booking = await rpc("get_booking_detail", {
+        p_actor_id: actorId,
+        p_booking_id: route.id,
+      });
+      return jsonResponse({ data: booking });
+    }
+
+    if (route.kind === "booking_cancel" && request.method === "POST") {
+      const driverId = await requireAnyAccount(request);
+      const input = parseCancelBookingInput(await readJson(request));
+      const cancelled = await rpc("cancel_booking", {
+        p_driver_id: driverId,
+        p_booking_id: route.id,
+        p_reason: input.reason,
+      });
+      return jsonResponse({ data: cancelled });
+    }
+
+    if (route.kind === "owner_bookings" && request.method === "GET") {
+      const ownerId = await requireRole(request, "OWNER");
+      const url = new URL(request.url);
+      const status = parseBookingStatusFilter(url.searchParams.get("status"));
+      const limit = parsePaginationValue(url.searchParams.get("limit"), 20, 100);
+      const offset = parsePaginationValue(
+        url.searchParams.get("offset"),
+        0,
+        2_147_483_647,
+      );
+      const rows = await rpc("list_owner_bookings", {
+        p_owner_id: ownerId,
+        p_status: status,
+        p_limit: limit + 1,
+        p_offset: offset,
+      });
+      if (!Array.isArray(rows)) {
+        throw new Error("Invalid owner booking list response.");
+      }
+      return jsonResponse({
+        data: rows.slice(0, limit),
+        next_offset: rows.length > limit ? offset + limit : null,
+      });
+    }
+
+    if (route.kind === "owner_booking_check_in" && request.method === "POST") {
+      const actorId = await requireAnyAccount(request);
+      const input = parseCheckInInput(await readJson(request));
+      const updated = await rpc("check_in_booking", {
+        p_actor_id: actorId,
+        p_booking_id: route.id,
+        p_booking_code: input.booking_code,
+      });
+      return jsonResponse({ data: updated });
+    }
+
+    if (route.kind === "owner_booking_complete" && request.method === "POST") {
+      const actorId = await requireAnyAccount(request);
+      const updated = await rpc("complete_booking", {
+        p_actor_id: actorId,
+        p_booking_id: route.id,
+      });
+      return jsonResponse({ data: updated });
+    }
+
+    if (route.kind === "owner_booking_no_show" && request.method === "POST") {
+      const actorId = await requireAnyAccount(request);
+      const updated = await rpc("mark_booking_no_show", {
+        p_actor_id: actorId,
+        p_booking_id: route.id,
+      });
+      return jsonResponse({ data: updated });
     }
 
     const actorId = await requireRole(request, "OWNER");
@@ -183,6 +305,13 @@ type Route =
   | AdminRoute
   | { kind: "public_listings" }
   | { kind: "public_listing"; id: string }
+  | { kind: "bookings" }
+  | { kind: "booking"; id: string }
+  | { kind: "booking_cancel"; id: string }
+  | { kind: "owner_bookings" }
+  | { kind: "owner_booking_check_in"; id: string }
+  | { kind: "owner_booking_complete"; id: string }
+  | { kind: "owner_booking_no_show"; id: string }
   | { kind: "collection" }
   | { kind: "item"; id: string }
   | { kind: "submit"; id: string }
@@ -277,6 +406,54 @@ async function handleAdminRoute(
 
 function matchRoute(url: URL): Route {
   const path = url.pathname.replace(/^\/(?:functions\/v1\/)?api(?=\/|$)/, "");
+  if (path === "/v1/bookings") {
+    return { kind: "bookings" };
+  }
+
+  const bookingCancelMatch = path.match(/^\/v1\/bookings\/([^/]+)\/cancel$/);
+  if (bookingCancelMatch !== null) {
+    return {
+      kind: "booking_cancel",
+      id: requireUuid(bookingCancelMatch[1], "INVALID_BOOKING_ID", "Booking ID must be a UUID."),
+    };
+  }
+
+  const bookingItemMatch = path.match(/^\/v1\/bookings\/([^/]+)$/);
+  if (bookingItemMatch !== null) {
+    return {
+      kind: "booking",
+      id: requireUuid(bookingItemMatch[1], "INVALID_BOOKING_ID", "Booking ID must be a UUID."),
+    };
+  }
+
+  if (path === "/v1/owner/bookings") {
+    return { kind: "owner_bookings" };
+  }
+
+  const checkInMatch = path.match(/^\/v1\/owner\/bookings\/([^/]+)\/check-in$/);
+  if (checkInMatch !== null) {
+    return {
+      kind: "owner_booking_check_in",
+      id: requireUuid(checkInMatch[1], "INVALID_BOOKING_ID", "Booking ID must be a UUID."),
+    };
+  }
+
+  const completeMatch = path.match(/^\/v1\/owner\/bookings\/([^/]+)\/complete$/);
+  if (completeMatch !== null) {
+    return {
+      kind: "owner_booking_complete",
+      id: requireUuid(completeMatch[1], "INVALID_BOOKING_ID", "Booking ID must be a UUID."),
+    };
+  }
+
+  const noShowMatch = path.match(/^\/v1\/owner\/bookings\/([^/]+)\/no-show$/);
+  if (noShowMatch !== null) {
+    return {
+      kind: "owner_booking_no_show",
+      id: requireUuid(noShowMatch[1], "INVALID_BOOKING_ID", "Booking ID must be a UUID."),
+    };
+  }
+
   if (path === "/v1/listings") {
     return { kind: "public_listings" };
   }
@@ -601,6 +778,47 @@ function mapBackendError(error: BackendErrorBody): ApiError | null {
         404,
         "LISTING_NOT_FOUND",
         "This listing is not available to your account.",
+      );
+    case "SLOT_UNAVAILABLE":
+      return new ApiError(
+        409,
+        "SLOT_UNAVAILABLE",
+        "This parking space is no longer available for the selected time.",
+      );
+    case "PRICE_CHANGED":
+      return new ApiError(
+        409,
+        "PRICE_CHANGED",
+        "The listing price has changed. Please review the updated quote.",
+      );
+    case "REQUEST_ID_REUSED":
+      return new ApiError(
+        409,
+        "REQUEST_ID_REUSED",
+        "This request ID was already used for a different booking.",
+      );
+    case "BOOKING_NOT_FOUND":
+      return new ApiError(404, "BOOKING_NOT_FOUND", "Booking not found.");
+    case "FORBIDDEN":
+      return new ApiError(
+        403,
+        "FORBIDDEN",
+        "You do not have permission to perform this action.",
+      );
+    case "BOOKING_CODE_MISMATCH":
+    case "OUTSIDE_OPERATING_HOURS":
+    case "VEHICLE_NOT_SUPPORTED":
+    case "MINIMUM_DURATION_NOT_MET":
+    case "BOOKING_MUST_BE_FUTURE":
+    case "BOOKING_MUST_FIT_ONE_LOCAL_DAY":
+    case "DRIVER_CANNOT_BOOK_OWN_LISTING":
+    case "CANCELLATION_CUTOFF_PASSED":
+    case "BOOKING_NOT_ENDED":
+    case "LISTING_UNAVAILABLE":
+      return new ApiError(
+        422,
+        error.message ?? error.code ?? "INVALID_BOOKING_REQUEST",
+        "The booking request failed a scheduling rule.",
       );
     case "ADMIN_ACCOUNT_REQUIRED":
       return new ApiError(
