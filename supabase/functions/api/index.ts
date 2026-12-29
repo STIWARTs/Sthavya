@@ -1,4 +1,10 @@
 import {
+  parseDocumentReviewInput,
+  parseReviewInput,
+  parseStatusFilter,
+  parseSuspendInput,
+} from "./admin_review_validation.ts";
+import {
   ApiError,
   parseListingDraftInput,
 } from "./listing_draft_validation.ts";
@@ -32,7 +38,12 @@ async function handleRequest(request: Request): Promise<Response> {
 
   try {
     const route = matchRoute(new URL(request.url));
-    const actorId = await requireOwner(request);
+    if (isAdminRoute(route)) {
+      const adminId = await requireRole(request, "ADMIN");
+      return await handleAdminRoute(request, route, adminId);
+    }
+
+    const actorId = await requireRole(request, "OWNER");
 
     if (route.kind === "collection" && request.method === "GET") {
       return await listOwnerDrafts(request, actorId);
@@ -141,7 +152,15 @@ async function handleRequest(request: Request): Promise<Response> {
   }
 }
 
+type AdminRoute =
+  | { kind: "admin_listings" }
+  | { kind: "admin_listing"; id: string }
+  | { kind: "admin_review"; id: string }
+  | { kind: "admin_document_review"; id: string; documentId: string }
+  | { kind: "admin_suspend"; id: string };
+
 type Route =
+  | AdminRoute
   | { kind: "collection" }
   | { kind: "item"; id: string }
   | { kind: "submit"; id: string }
@@ -150,8 +169,131 @@ type Route =
   | { kind: "documents"; id: string }
   | { kind: "document"; id: string; documentId: string };
 
+function isAdminRoute(route: Route): route is AdminRoute {
+  return route.kind.startsWith("admin_");
+}
+
+async function handleAdminRoute(
+  request: Request,
+  route: AdminRoute,
+  adminId: string,
+): Promise<Response> {
+  if (route.kind === "admin_listings" && request.method === "GET") {
+    const url = new URL(request.url);
+    const status = parseStatusFilter(url.searchParams.get("status"));
+    const limit = parsePaginationValue(url.searchParams.get("limit"), 20, 100);
+    const offset = parsePaginationValue(
+      url.searchParams.get("offset"),
+      0,
+      2_147_483_647,
+    );
+    const rows = await rpc("list_admin_listings", {
+      p_admin_id: adminId,
+      p_status: status,
+      p_limit: limit + 1,
+      p_offset: offset,
+    });
+    if (!Array.isArray(rows)) {
+      throw new Error("The admin listing query returned an invalid response.");
+    }
+    const hasMore = rows.length > limit;
+    return jsonResponse({
+      data: rows.slice(0, limit),
+      next_offset: hasMore ? offset + limit : null,
+    });
+  }
+
+  if (route.kind === "admin_listing" && request.method === "GET") {
+    const listing = await rpc("get_admin_listing", {
+      p_admin_id: adminId,
+      p_listing_id: route.id,
+    });
+    if (listing === null) {
+      throw new ApiError(404, "LISTING_NOT_FOUND", "Listing not found.");
+    }
+    return jsonResponse({ data: listing });
+  }
+
+  if (route.kind === "admin_review" && request.method === "POST") {
+    const input = parseReviewInput(await readJson(request));
+    const updated = await rpc("review_admin_listing", {
+      p_admin_id: adminId,
+      p_listing_id: route.id,
+      p_decision: input.decision,
+      p_reason: input.reason,
+    });
+    return jsonResponse({ data: updated });
+  }
+
+  if (route.kind === "admin_document_review" && request.method === "POST") {
+    const input = parseDocumentReviewInput(await readJson(request));
+    const updated = await rpc("review_admin_document", {
+      p_admin_id: adminId,
+      p_listing_id: route.id,
+      p_document_id: route.documentId,
+      p_decision: input.decision,
+    });
+    return jsonResponse({ data: updated });
+  }
+
+  if (route.kind === "admin_suspend" && request.method === "POST") {
+    const input = parseSuspendInput(await readJson(request));
+    const updated = await rpc("suspend_admin_listing", {
+      p_admin_id: adminId,
+      p_listing_id: route.id,
+      p_reason: input.reason,
+    });
+    return jsonResponse({ data: updated });
+  }
+
+  throw new ApiError(
+    405,
+    "METHOD_NOT_ALLOWED",
+    "This method is not supported for the admin route.",
+  );
+}
+
 function matchRoute(url: URL): Route {
   const path = url.pathname.replace(/^\/(?:functions\/v1\/)?api(?=\/|$)/, "");
+  if (path === "/v1/admin/listings") {
+    return { kind: "admin_listings" };
+  }
+
+  const adminReviewMatch = path.match(/^\/v1\/admin\/listings\/([^/]+)\/review$/);
+  if (adminReviewMatch !== null) {
+    return {
+      kind: "admin_review",
+      id: requireUuid(adminReviewMatch[1], "INVALID_LISTING_ID", "The listing ID must be a UUID."),
+    };
+  }
+
+  const adminDocReviewMatch = path.match(
+    /^\/v1\/admin\/listings\/([^/]+)\/documents\/([^/]+)\/review$/,
+  );
+  if (adminDocReviewMatch !== null) {
+    return {
+      kind: "admin_document_review",
+      id: requireUuid(adminDocReviewMatch[1], "INVALID_LISTING_ID", "The listing ID must be a UUID."),
+      documentId: requireUuid(adminDocReviewMatch[2], "INVALID_DOCUMENT_ID", "The document ID must be a UUID."),
+    };
+  }
+
+  const adminSuspendMatch = path.match(/^\/v1\/admin\/listings\/([^/]+)\/suspend$/);
+  if (adminSuspendMatch !== null) {
+    return {
+      kind: "admin_suspend",
+      id: requireUuid(adminSuspendMatch[1], "INVALID_LISTING_ID", "The listing ID must be a UUID."),
+    };
+  }
+
+  const adminItemMatch = path.match(/^\/v1\/admin\/listings\/([^/]+)$/);
+  if (adminItemMatch !== null) {
+    return {
+      kind: "admin_listing",
+      id: requireUuid(adminItemMatch[1], "INVALID_LISTING_ID", "The listing ID must be a UUID."),
+    };
+  }
+
   if (path === "/v1/owner/listings") {
     return { kind: "collection" };
   }
@@ -211,11 +353,14 @@ function requireUuid(value: string, code: string, message: string): string {
   return value;
 }
 
-async function requireOwner(request: Request): Promise<string> {
+async function requireRole(
+  request: Request,
+  expectedRole: "OWNER" | "ADMIN",
+): Promise<string> {
   const authorization = request.headers.get("authorization");
   const token = authorization?.match(/^Bearer\s+(.+)$/i)?.[1];
   if (token === undefined) {
-    throw new ApiError(401, "UNAUTHENTICATED", "Sign in to manage listings.");
+    throw new ApiError(401, "UNAUTHENTICATED", "Sign in to continue.");
   }
 
   const baseUrl = requiredEnvironment("SUPABASE_URL").replace(/\/+$/, "");
@@ -241,11 +386,13 @@ async function requireOwner(request: Request): Promise<string> {
   const profiles = await backendRequest(
     `profiles?select=account_type&id=eq.${encodeURIComponent(user.id)}&limit=1`,
   ) as OwnerProfile[];
-  if (profiles[0]?.account_type !== "OWNER") {
+  if (profiles[0]?.account_type !== expectedRole) {
     throw new ApiError(
       403,
-      "OWNER_REQUIRED",
-      "Only owner accounts can manage listings.",
+      expectedRole === "ADMIN" ? "ADMIN_REQUIRED" : "OWNER_REQUIRED",
+      expectedRole === "ADMIN"
+        ? "Only administrator accounts can access review routes."
+        : "Only owner accounts can manage listings.",
     );
   }
   return user.id;
@@ -357,6 +504,26 @@ function mapBackendError(error: BackendErrorBody): ApiError | null {
         404,
         "LISTING_NOT_FOUND",
         "This listing is not available to your account.",
+      );
+    case "ADMIN_ACCOUNT_REQUIRED":
+      return new ApiError(
+        403,
+        "ADMIN_REQUIRED",
+        "Only administrator accounts can access review routes.",
+      );
+    case "INVALID_TRANSITION":
+      return new ApiError(
+        409,
+        "INVALID_TRANSITION",
+        "This action is not valid for the listing's current status.",
+      );
+    case "INVALID_REVIEW_DECISION":
+    case "REVIEW_REASON_REQUIRED":
+    case "INVALID_STATUS_FILTER":
+      return new ApiError(
+        422,
+        error.message ?? error.code ?? "INVALID_REVIEW",
+        "The review decision or reason is invalid.",
       );
     case "LISTING_NOT_EDITABLE":
       return new ApiError(
