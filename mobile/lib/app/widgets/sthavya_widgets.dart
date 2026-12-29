@@ -298,9 +298,14 @@ class ListGroup extends StatelessWidget {
 
 /// Status pill (section 6): 24dp tall, plate radius, leading 12dp icon.
 class SthavyaStatusBadge extends StatelessWidget {
-  const SthavyaStatusBadge({required this.status, super.key});
+  const SthavyaStatusBadge({
+    required this.status,
+    this.labelOverride,
+    super.key,
+  });
 
   final String status;
+  final String? labelOverride;
 
   @override
   Widget build(BuildContext context) {
@@ -319,7 +324,7 @@ class SthavyaStatusBadge extends StatelessWidget {
           Icon(style.icon, size: 12, color: style.foreground),
           const SizedBox(width: 5),
           Text(
-            style.label,
+            labelOverride ?? style.label,
             style: Theme.of(context).textTheme.labelMedium?.copyWith(
               color: style.foreground,
               fontSize: 12,
@@ -345,7 +350,7 @@ class SthavyaStatusBadge extends StatelessWidget {
       background: t.sunken,
     ),
     'PENDING' || 'PENDING_REVIEW' => _BadgeStyle(
-      label: 'Waiting for owner',
+      label: 'In review',
       icon: LucideIcons.clock,
       foreground: t.kerbInk,
       background: t.kerbSoft,

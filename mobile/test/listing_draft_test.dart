@@ -139,7 +139,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(repository.submitCalls, 1);
-    expect(find.text('Waiting for owner'), findsOneWidget);
+    expect(find.text('In review'), findsOneWidget);
   });
 }
 

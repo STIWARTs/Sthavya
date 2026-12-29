@@ -315,7 +315,10 @@ class _BookingTicketCard extends StatelessWidget {
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                SthavyaStatusBadge(status: booking.status),
+                SthavyaStatusBadge(
+                  status: booking.status,
+                  labelOverride: 'Waiting for owner',
+                ),
                 const SizedBox(height: 6),
                 Text(
                   'Waiting for the owner to respond.',
