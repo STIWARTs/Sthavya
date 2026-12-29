@@ -38,6 +38,7 @@ dependencies:
   flutter_svg: ^2.6.0
   skeletonizer: ^3.0.0
   google_fonts: ^9.0.0
+  image_picker: ^1.2.4
 
 dev_dependencies:
   integration_test:

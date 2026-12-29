@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:typed_data';
 
+import 'package:image_picker/image_picker.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sthavya_mobile/app/theme/sthavya_theme.dart';
@@ -23,7 +25,7 @@ class ListingDraftFormScreen extends StatefulWidget {
 }
 
 class _ListingDraftFormScreenState extends State<ListingDraftFormScreen> {
-  static const _totalSteps = 3;
+  static const _totalSteps = 5;
   static const _weekdayNames = {
     1: 'Monday',
     2: 'Tuesday',
@@ -39,8 +41,16 @@ class _ListingDraftFormScreenState extends State<ListingDraftFormScreen> {
     'SEDAN': 'Sedan',
     'SUV': 'SUV',
   };
+  static final _samplePngBytes = Uint8List.fromList(const [
+    137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, //
+    0, 0, 0, 1, 0, 0, 0, 1, 8, 2, 0, 0, 0, 144, 119, 83, 222, 0,
+    0, 0, 12, 73, 68, 65, 84, 8, 215, 99, 248, 207, 192, 0, 0, 3,
+    1, 1, 0, 24, 221, 141, 176, 0, 0, 0, 0, 73, 69, 78, 68, 174,
+    66, 96, 130,
+  ]);
 
   final _formKey = GlobalKey<FormState>();
+  final _imagePicker = ImagePicker();
   final _titleController = TextEditingController();
   final _descriptionController = TextEditingController();
   final _addressController = TextEditingController();
@@ -59,7 +69,10 @@ class _ListingDraftFormScreenState extends State<ListingDraftFormScreen> {
   String? _parkingType;
   String? _locationError;
   String? _hoursError;
+  bool _authorityDeclared = false;
   bool _draftLoaded = false;
+
+  String? get _activeListingId => _viewModel.draft?.id ?? widget.listingId;
 
   @override
   void initState() {
@@ -138,7 +151,15 @@ class _ListingDraftFormScreenState extends State<ListingDraftFormScreen> {
     final (stepTitle, stepSubtitle) = switch (_currentStep) {
       0 => ('Location', 'Where drivers will find your bay in Raipur.'),
       1 => ('Bay details', 'Dimensions, parking type and vehicle fit.'),
-      _ => ('Price & hours', 'Hourly rate and weekly operating schedule.'),
+      2 => ('Price & hours', 'Hourly rate and weekly operating schedule.'),
+      3 => (
+        'Photos & attachment',
+        'Add 1 to 5 bay photos and an optional synthetic document.',
+      ),
+      _ => (
+        'Review & submit',
+        'Confirm details and authority declaration before review.',
+      ),
     };
 
     return Form(
@@ -166,7 +187,9 @@ class _ListingDraftFormScreenState extends State<ListingDraftFormScreen> {
               child: switch (_currentStep) {
                 0 => _buildLocationStep(context),
                 1 => _buildDetailsStep(context),
-                _ => _buildPriceAndHoursStep(context),
+                2 => _buildPriceAndHoursStep(context),
+                3 => _buildMediaStep(context),
+                _ => _buildReviewStep(context),
               },
             ),
           ],
@@ -428,9 +451,315 @@ class _ListingDraftFormScreenState extends State<ListingDraftFormScreen> {
             ],
           ),
         ),
+      ],
+    );
+  }
+
+  Widget _buildMediaStep(BuildContext context) {
+    final photos = _viewModel.draft?.photos ?? const [];
+    final documents = _viewModel.draft?.documents ?? const [];
+    final canAddMore = photos.length < 5 && !_viewModel.isMutatingMedia;
+
+    return Column(
+      key: const ValueKey('step-media'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SthavyaCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Text(
+                    'Bay photos',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  const Spacer(),
+                  Text(
+                    '${photos.length} / 5',
+                    style: SthavyaTheme.tabular(
+                      Theme.of(context).textTheme.labelMedium ??
+                          const TextStyle(),
+                    ).copyWith(color: SthavyaColors.primary),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'At least 1 photo is required before submitting for review.',
+                style: Theme.of(context).textTheme.bodyMedium,
+              ),
+              const SizedBox(height: SthavyaSpacing.md),
+              if (photos.isEmpty)
+                Container(
+                  padding: const EdgeInsets.all(SthavyaSpacing.lg),
+                  decoration: BoxDecoration(
+                    color: SthavyaColors.background,
+                    borderRadius: BorderRadius.circular(SthavyaRadius.input),
+                    border: Border.all(color: SthavyaColors.border),
+                  ),
+                  child: Column(
+                    children: [
+                      const Icon(
+                        LucideIcons.imagePlus,
+                        size: 28,
+                        color: SthavyaColors.textMuted,
+                      ),
+                      const SizedBox(height: SthavyaSpacing.sm),
+                      Text(
+                        'No photos uploaded yet',
+                        style: Theme.of(context).textTheme.bodyMedium,
+                      ),
+                    ],
+                  ),
+                )
+              else
+                for (final photo in photos)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: SthavyaSpacing.sm),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: SthavyaSpacing.md,
+                        vertical: SthavyaSpacing.sm,
+                      ),
+                      decoration: BoxDecoration(
+                        color: SthavyaColors.background,
+                        borderRadius: BorderRadius.circular(
+                          SthavyaRadius.button,
+                        ),
+                        border: Border.all(color: SthavyaColors.border),
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 32,
+                            height: 32,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: SthavyaColors.primarySoft,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              '#${photo.displayOrder}',
+                              style: SthavyaTheme.tabular(
+                                Theme.of(context).textTheme.labelSmall ??
+                                    const TextStyle(),
+                              ).copyWith(color: SthavyaColors.primary),
+                            ),
+                          ),
+                          const SizedBox(width: SthavyaSpacing.md),
+                          Expanded(
+                            child: Text(
+                              photo.storagePath.split('/').last,
+                              style: Theme.of(context).textTheme.bodyMedium,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'Remove photo',
+                            onPressed: _viewModel.isMutatingMedia
+                                ? null
+                                : () => _removePhoto(photo),
+                            icon: const Icon(
+                              LucideIcons.trash2,
+                              size: 18,
+                              color: SthavyaColors.error,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+              const SizedBox(height: SthavyaSpacing.md),
+              Wrap(
+                spacing: SthavyaSpacing.sm,
+                runSpacing: SthavyaSpacing.sm,
+                children: [
+                  FilledButton.icon(
+                    key: const Key('pick-listing-photo'),
+                    onPressed: canAddMore ? _pickAndUploadPhoto : null,
+                    icon: _viewModel.isMutatingMedia
+                        ? const SizedBox(
+                            height: 16,
+                            width: 16,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Icon(LucideIcons.camera, size: 18),
+                    label: const Text('Add photo'),
+                  ),
+                  ActionChip(
+                    key: const Key('add-demo-photo'),
+                    avatar: const Icon(
+                      LucideIcons.sparkles,
+                      size: 14,
+                      color: SthavyaColors.primary,
+                    ),
+                    label: const Text('Add DEMO bay photo'),
+                    onPressed: canAddMore ? _addDemoPhoto : null,
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
         const SizedBox(height: SthavyaSpacing.md),
-        const SthavyaNoticeBanner(
-          message: 'Photos, synthetic attachment and submission for admin review will be added as steps 4 and 5 in M06.',
+        SthavyaCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Optional synthetic attachment',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Do not upload real identity documents. DEMO attachments only.',
+                style: Theme.of(context).textTheme.bodyMedium,
+              ),
+              const SizedBox(height: SthavyaSpacing.md),
+              for (final document in documents)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: SthavyaSpacing.sm),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: SthavyaSpacing.md,
+                      vertical: SthavyaSpacing.sm,
+                    ),
+                    decoration: BoxDecoration(
+                      color: SthavyaColors.background,
+                      borderRadius: BorderRadius.circular(SthavyaRadius.button),
+                      border: Border.all(color: SthavyaColors.border),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          LucideIcons.fileText,
+                          size: 18,
+                          color: SthavyaColors.primary,
+                        ),
+                        const SizedBox(width: SthavyaSpacing.sm),
+                        Expanded(
+                          child: Text(
+                            '${document.documentType} · ${document.storagePath.split('/').last}',
+                            style: Theme.of(context).textTheme.bodyMedium,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Remove attachment',
+                          onPressed: _viewModel.isMutatingMedia
+                              ? null
+                              : () => _removeDocument(document),
+                          icon: const Icon(
+                            LucideIcons.trash2,
+                            size: 18,
+                            color: SthavyaColors.error,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: OutlinedButton.icon(
+                  key: const Key('add-demo-document'),
+                  onPressed: _viewModel.isMutatingMedia
+                      ? null
+                      : _addDemoDocument,
+                  icon: const Icon(LucideIcons.paperclip, size: 16),
+                  label: const Text('Attach DEMO authority note'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildReviewStep(BuildContext context) {
+    final photos = _viewModel.draft?.photos ?? const [];
+    final documents = _viewModel.draft?.documents ?? const [];
+    final missingItems = _missingSubmissionRequirements(photos.length);
+
+    return Column(
+      key: const ValueKey('step-review'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (missingItems.isNotEmpty) ...[
+          SthavyaNoticeBanner(
+            isError: true,
+            message: 'Missing before submit: ${missingItems.join(', ')}.',
+          ),
+          const SizedBox(height: SthavyaSpacing.md),
+        ],
+        SthavyaCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _SummaryRow(
+                label: 'Listing title',
+                value: _titleController.text.trim().isEmpty
+                    ? 'Missing'
+                    : _titleController.text.trim(),
+              ),
+              const Divider(height: SthavyaSpacing.lg),
+              _SummaryRow(
+                label: 'Locality',
+                value: _localityController.text.trim().isEmpty
+                    ? 'Missing'
+                    : _localityController.text.trim(),
+              ),
+              const Divider(height: SthavyaSpacing.lg),
+              _SummaryRow(
+                label: 'Type & size',
+                value: [
+                  _parkingType ?? 'Type missing',
+                  if (_lengthController.text.trim().isNotEmpty &&
+                      _widthController.text.trim().isNotEmpty)
+                    '${_lengthController.text.trim()}m × ${_widthController.text.trim()}m',
+                ].join(' · '),
+              ),
+              const Divider(height: SthavyaSpacing.lg),
+              _SummaryRow(
+                label: 'Rate & hours',
+                value:
+                    '${_rateController.text.trim().isEmpty ? 'Rate missing' : '₹${_rateController.text.trim()}/hr'} · ${_hours.length} open days',
+              ),
+              const Divider(height: SthavyaSpacing.lg),
+              _SummaryRow(
+                label: 'Media',
+                value:
+                    '${photos.length} / 5 photos · ${documents.length} attachment(s)',
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: SthavyaSpacing.md),
+        SthavyaCard(
+          borderColor: _authorityDeclared
+              ? SthavyaColors.primary
+              : SthavyaColors.border,
+          child: CheckboxListTile(
+            key: const Key('authority-declaration'),
+            contentPadding: EdgeInsets.zero,
+            controlAffinity: ListTileControlAffinity.leading,
+            value: _authorityDeclared,
+            onChanged: (value) =>
+                setState(() => _authorityDeclared = value ?? false),
+            title: Text(
+              'Authority declaration',
+              style: Theme.of(context).textTheme.titleSmall,
+            ),
+            subtitle: Text(
+              'I declare permission to list this bay for the DEMO. Admin review checks completeness only and does not establish property title.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ),
         ),
       ],
     );
@@ -438,6 +767,13 @@ class _ListingDraftFormScreenState extends State<ListingDraftFormScreen> {
 
   Widget _buildBottomBar(BuildContext context) {
     final isLastStep = _currentStep == _totalSteps - 1;
+    final canSubmit =
+        !_viewModel.isSaving &&
+        !_viewModel.isMutatingMedia &&
+        _authorityDeclared &&
+        _missingSubmissionRequirements(_viewModel.draft?.photos.length ?? 0)
+            .isEmpty;
+
     return DecoratedBox(
       decoration: const BoxDecoration(
         color: SthavyaColors.surface,
@@ -461,9 +797,17 @@ class _ListingDraftFormScreenState extends State<ListingDraftFormScreen> {
                   child: const Text('Back'),
                 ),
                 const SizedBox(width: SthavyaSpacing.sm),
-              ] else ...[
+              ],
+              if (!isLastStep) ...[
                 TextButton(
                   key: const Key('save-listing-draft-quick'),
+                  onPressed: _viewModel.isSaving ? null : _saveDraft,
+                  child: const Text('Save draft'),
+                ),
+                const SizedBox(width: SthavyaSpacing.sm),
+              ] else ...[
+                TextButton(
+                  key: const Key('save-listing-draft'),
                   onPressed: _viewModel.isSaving ? null : _saveDraft,
                   child: const Text('Save draft'),
                 ),
@@ -471,19 +815,20 @@ class _ListingDraftFormScreenState extends State<ListingDraftFormScreen> {
               ],
               Expanded(
                 child: isLastStep
-                    ? FilledButton(
-                        key: const Key('save-listing-draft'),
-                        onPressed: _viewModel.isSaving ? null : _saveDraft,
-                        child: _viewModel.isSaving
+                    ? FilledButton.icon(
+                        key: const Key('submit-listing'),
+                        onPressed: canSubmit ? _submitForReview : null,
+                        icon: _viewModel.isSaving
                             ? const SizedBox(
-                                height: 20,
-                                width: 20,
+                                height: 18,
+                                width: 18,
                                 child: CircularProgressIndicator(
                                   strokeWidth: 2,
                                   color: Colors.white,
                                 ),
                               )
-                            : const Text('Save draft'),
+                            : const Icon(LucideIcons.send, size: 16),
+                        label: const Text('Submit for review'),
                       )
                     : FilledButton.icon(
                         key: const Key('listing-step-next'),
@@ -508,6 +853,104 @@ class _ListingDraftFormScreenState extends State<ListingDraftFormScreen> {
         ),
       ),
     );
+  }
+
+  List<String> _missingSubmissionRequirements(int photoCount) {
+    final missing = <String>[];
+    if (_localityController.text.trim().isEmpty) missing.add('locality');
+    if (_addressController.text.trim().isEmpty) missing.add('private address');
+    if (_latitudeController.text.trim().isEmpty ||
+        _longitudeController.text.trim().isEmpty) {
+      missing.add('coordinates');
+    }
+    if (_titleController.text.trim().isEmpty) missing.add('title');
+    if (_descriptionController.text.trim().isEmpty) missing.add('description');
+    if (_parkingType == null) missing.add('parking type');
+    if (_lengthController.text.trim().isEmpty ||
+        _widthController.text.trim().isEmpty) {
+      missing.add('dimensions');
+    }
+    if (_accessInstructionsController.text.trim().isEmpty) {
+      missing.add('access instructions');
+    }
+    if (_rateController.text.trim().isEmpty) missing.add('hourly rate');
+    if (_vehicleTypes.isEmpty) missing.add('vehicle type');
+    if (_hours.isEmpty) missing.add('operating hours');
+    if (photoCount < 1) missing.add('at least 1 photo');
+    return missing;
+  }
+
+  Future<String?> _ensureSavedDraft() async {
+    final existing = _activeListingId;
+    if (existing != null && _viewModel.draft != null) return existing;
+    if (!_validateCoordinatePair()) {
+      setState(() => _currentStep = 0);
+      return null;
+    }
+    final saved = await _viewModel.save(id: existing, input: _buildInput());
+    return saved ? _viewModel.draft?.id : null;
+  }
+
+  Future<void> _pickAndUploadPhoto() async {
+    final picked = await _imagePicker.pickImage(
+      source: ImageSource.gallery,
+      imageQuality: 85,
+    );
+    if (picked == null || !mounted) return;
+    final listingId = await _ensureSavedDraft();
+    if (listingId == null || !mounted) return;
+    final bytes = await picked.readAsBytes();
+    final lower = picked.name.toLowerCase();
+    final contentType = lower.endsWith('.png')
+        ? 'image/png'
+        : lower.endsWith('.webp')
+        ? 'image/webp'
+        : 'image/jpeg';
+    await _viewModel.uploadPhoto(
+      listingId: listingId,
+      bytes: bytes,
+      fileName: picked.name,
+      contentType: contentType,
+    );
+  }
+
+  Future<void> _addDemoPhoto() async {
+    final listingId = await _ensureSavedDraft();
+    if (listingId == null || !mounted) return;
+    final nextNum = (_viewModel.draft?.photos.length ?? 0) + 1;
+    await _viewModel.uploadPhoto(
+      listingId: listingId,
+      bytes: _samplePngBytes,
+      fileName: 'demo-bay-$nextNum.png',
+      contentType: 'image/png',
+    );
+  }
+
+  Future<void> _removePhoto(ListingPhoto photo) async {
+    final listingId = _activeListingId;
+    if (listingId == null) return;
+    await _viewModel.removePhoto(listingId: listingId, photo: photo);
+  }
+
+  Future<void> _addDemoDocument() async {
+    final listingId = await _ensureSavedDraft();
+    if (listingId == null || !mounted) return;
+    final bytes = Uint8List.fromList(
+      '%PDF-1.4\n% STHAVYA synthetic DEMO attachment\n'.codeUnits,
+    );
+    await _viewModel.uploadDocument(
+      listingId: listingId,
+      bytes: bytes,
+      fileName: 'demo-authority-note.pdf',
+      contentType: 'application/pdf',
+      documentType: 'AUTHORITY',
+    );
+  }
+
+  Future<void> _removeDocument(ListingDocument document) async {
+    final listingId = _activeListingId;
+    if (listingId == null) return;
+    await _viewModel.removeDocument(listingId: listingId, document: document);
   }
 
   Widget _textField({
@@ -682,6 +1125,32 @@ class _ListingDraftFormScreenState extends State<ListingDraftFormScreen> {
     });
   }
 
+  ListingDraftInput _buildInput() {
+    final latitudeText = _latitudeController.text.trim();
+    final longitudeText = _longitudeController.text.trim();
+    return ListingDraftInput(
+      title: _optionalText(_titleController),
+      description: _optionalText(_descriptionController),
+      addressPrivate: _optionalText(_addressController),
+      locality: _optionalText(_localityController),
+      latitude: latitudeText.isEmpty ? null : double.parse(latitudeText),
+      longitude: longitudeText.isEmpty ? null : double.parse(longitudeText),
+      accessInstructions: _optionalText(_accessInstructionsController),
+      parkingType: _parkingType,
+      lengthM: _optionalDouble(_lengthController),
+      widthM: _optionalDouble(_widthController),
+      vehicleTypes: _vehicleOptions.keys
+          .where(_vehicleTypes.contains)
+          .toList(growable: false),
+      hourlyRatePaise: _rateController.text.trim().isEmpty
+          ? null
+          : _rateToPaise(_rateController.text.trim()),
+      minimumMinutes: int.parse(_minimumMinutesController.text.trim()),
+      hours: _hours.values.toList()
+        ..sort((left, right) => left.weekday.compareTo(right.weekday)),
+    );
+  }
+
   Future<void> _saveDraft() async {
     if (!_formKey.currentState!.validate()) return;
     if (!_validateCoordinatePair()) {
@@ -704,31 +1173,21 @@ class _ListingDraftFormScreenState extends State<ListingDraftFormScreen> {
       _hoursError = null;
     });
 
-    final latitudeText = _latitudeController.text.trim();
-    final longitudeText = _longitudeController.text.trim();
-    final input = ListingDraftInput(
-      title: _optionalText(_titleController),
-      description: _optionalText(_descriptionController),
-      addressPrivate: _optionalText(_addressController),
-      locality: _optionalText(_localityController),
-      latitude: latitudeText.isEmpty ? null : double.parse(latitudeText),
-      longitude: longitudeText.isEmpty ? null : double.parse(longitudeText),
-      accessInstructions: _optionalText(_accessInstructionsController),
-      parkingType: _parkingType,
-      lengthM: _optionalDouble(_lengthController),
-      widthM: _optionalDouble(_widthController),
-      vehicleTypes: _vehicleOptions.keys
-          .where(_vehicleTypes.contains)
-          .toList(growable: false),
-      hourlyRatePaise: _rateController.text.trim().isEmpty
-          ? null
-          : _rateToPaise(_rateController.text.trim()),
-      minimumMinutes: int.parse(_minimumMinutesController.text.trim()),
-      hours: _hours.values.toList()
-        ..sort((left, right) => left.weekday.compareTo(right.weekday)),
+    final saved = await _viewModel.save(
+      id: _activeListingId,
+      input: _buildInput(),
     );
-    final saved = await _viewModel.save(id: widget.listingId, input: input);
     if (saved && mounted) {
+      Navigator.of(context).pop(true);
+    }
+  }
+
+  Future<void> _submitForReview() async {
+    final submitted = await _viewModel.submit(
+      input: _buildInput(),
+      authorityDeclared: _authorityDeclared,
+    );
+    if (submitted && mounted) {
       Navigator.of(context).pop(true);
     }
   }
@@ -784,12 +1243,42 @@ class _ListingDraftFormScreenState extends State<ListingDraftFormScreen> {
     _hours
       ..clear()
       ..addEntries(draft.hours.map((entry) => MapEntry(entry.weekday, entry)));
+    _authorityDeclared = draft.authorityDeclaredAt != null;
   }
 
   String _formatPaiseAsRupees(int paise) {
     final rupees = paise ~/ 100;
     final fraction = (paise % 100).toString().padLeft(2, '0');
     return '$rupees.$fraction';
+  }
+}
+
+class _SummaryRow extends StatelessWidget {
+  const _SummaryRow({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          width: 112,
+          child: Text(label, style: Theme.of(context).textTheme.bodyMedium),
+        ),
+        Expanded(
+          child: Text(
+            value,
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              color: SthavyaColors.text,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      ],
+    );
   }
 }
 

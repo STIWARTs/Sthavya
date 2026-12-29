@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:sthavya_mobile/features/listings/data/listing_draft_repository.dart';
 import 'package:sthavya_mobile/features/listings/domain/listing_draft.dart';
@@ -9,6 +10,7 @@ class SupabaseListingDraftRepository implements ListingDraftRepository {
 
   final SupabaseClient _client;
   static const _function = 'api/v1/owner/listings';
+  static const _mediaBucket = 'listing-media';
 
   @override
   Future<ListingDraftPage> listOwnerDrafts({
@@ -57,6 +59,110 @@ class SupabaseListingDraftRepository implements ListingDraftRepository {
       body: input.toJson(),
     );
     return ListingDraft.fromJson(_dataFrom(response.data));
+  }
+
+  @override
+  Future<ListingPhoto> addPhoto({
+    required String listingId,
+    required Uint8List bytes,
+    required String fileName,
+    required String contentType,
+    required int displayOrder,
+  }) async {
+    final safeName = _sanitizeFileName(fileName);
+    final stamp = DateTime.now().microsecondsSinceEpoch;
+    final path = '$listingId/photos/$stamp-$safeName';
+    await _client.storage
+        .from(_mediaBucket)
+        .uploadBinary(
+          path,
+          bytes,
+          fileOptions: FileOptions(contentType: contentType, upsert: false),
+        );
+    final response = await _invoke(
+      '$_function/${Uri.encodeComponent(listingId)}/photos',
+      method: HttpMethod.post,
+      body: {'storage_path': path, 'display_order': displayOrder},
+    );
+    return ListingPhoto.fromJson(_dataFrom(response.data));
+  }
+
+  @override
+  Future<void> deletePhoto({
+    required String listingId,
+    required String photoId,
+    required String storagePath,
+  }) async {
+    await _invoke(
+      '$_function/${Uri.encodeComponent(listingId)}/photos/${Uri.encodeComponent(photoId)}',
+      method: HttpMethod.delete,
+    );
+    try {
+      await _client.storage.from(_mediaBucket).remove([storagePath]);
+    } catch (_) {
+      // Metadata deletion succeeded; ignore transient object cleanup errors.
+    }
+  }
+
+  @override
+  Future<ListingDocument> addDocument({
+    required String listingId,
+    required Uint8List bytes,
+    required String fileName,
+    required String contentType,
+    required String documentType,
+  }) async {
+    final safeName = _sanitizeFileName(fileName);
+    final stamp = DateTime.now().microsecondsSinceEpoch;
+    final path = '$listingId/documents/$stamp-$safeName';
+    await _client.storage
+        .from(_mediaBucket)
+        .uploadBinary(
+          path,
+          bytes,
+          fileOptions: FileOptions(contentType: contentType, upsert: false),
+        );
+    final response = await _invoke(
+      '$_function/${Uri.encodeComponent(listingId)}/documents',
+      method: HttpMethod.post,
+      body: {'storage_path': path, 'document_type': documentType},
+    );
+    return ListingDocument.fromJson(_dataFrom(response.data));
+  }
+
+  @override
+  Future<void> deleteDocument({
+    required String listingId,
+    required String documentId,
+    required String storagePath,
+  }) async {
+    await _invoke(
+      '$_function/${Uri.encodeComponent(listingId)}/documents/${Uri.encodeComponent(documentId)}',
+      method: HttpMethod.delete,
+    );
+    try {
+      await _client.storage.from(_mediaBucket).remove([storagePath]);
+    } catch (_) {
+      // Metadata deletion succeeded; ignore transient object cleanup errors.
+    }
+  }
+
+  @override
+  Future<ListingDraft> submitListing({
+    required String listingId,
+    required bool authorityDeclared,
+  }) async {
+    final response = await _invoke(
+      '$_function/${Uri.encodeComponent(listingId)}/submit',
+      method: HttpMethod.post,
+      body: {'authority_declared': authorityDeclared},
+    );
+    return ListingDraft.fromJson(_dataFrom(response.data));
+  }
+
+  String _sanitizeFileName(String raw) {
+    final cleaned = raw.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
+    return cleaned.isEmpty ? 'upload.bin' : cleaned;
   }
 
   Future<FunctionResponse> _invoke(

@@ -2,6 +2,11 @@ import {
   ApiError,
   parseListingDraftInput,
 } from "./listing_draft_validation.ts";
+import {
+  parseDocumentInput,
+  parsePhotoInput,
+  parseSubmitInput,
+} from "./listing_submission_validation.ts";
 
 type BackendErrorBody = {
   code?: string;
@@ -14,7 +19,7 @@ type OwnerProfile = {
 
 const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, apikey, content-type",
-  "Access-Control-Allow-Methods": "GET, POST, PATCH, OPTIONS",
+  "Access-Control-Allow-Methods": "GET, POST, PATCH, DELETE, OPTIONS",
   "Access-Control-Allow-Origin": "*",
 };
 
@@ -60,6 +65,56 @@ async function handleRequest(request: Request): Promise<Response> {
       return jsonResponse({ data: saved });
     }
 
+    if (route.kind === "submit" && request.method === "POST") {
+      const input = parseSubmitInput(await readJson(request));
+      const submitted = await rpc("submit_owner_listing", {
+        p_owner_id: actorId,
+        p_listing_id: route.id,
+        p_authority_declared: input.authority_declared,
+      });
+      return jsonResponse({ data: submitted });
+    }
+
+    if (route.kind === "photos" && request.method === "POST") {
+      const input = parsePhotoInput(await readJson(request), route.id);
+      const photo = await rpc("add_owner_listing_photo", {
+        p_owner_id: actorId,
+        p_listing_id: route.id,
+        p_storage_path: input.storage_path,
+        p_display_order: input.display_order,
+      });
+      return jsonResponse({ data: photo }, 201);
+    }
+
+    if (route.kind === "photo" && request.method === "DELETE") {
+      const deleted = await rpc("delete_owner_listing_photo", {
+        p_owner_id: actorId,
+        p_listing_id: route.id,
+        p_photo_id: route.photoId,
+      });
+      return jsonResponse({ data: deleted });
+    }
+
+    if (route.kind === "documents" && request.method === "POST") {
+      const input = parseDocumentInput(await readJson(request), route.id);
+      const document = await rpc("add_owner_listing_document", {
+        p_owner_id: actorId,
+        p_listing_id: route.id,
+        p_storage_path: input.storage_path,
+        p_document_type: input.document_type,
+      });
+      return jsonResponse({ data: document }, 201);
+    }
+
+    if (route.kind === "document" && request.method === "DELETE") {
+      const deleted = await rpc("delete_owner_listing_document", {
+        p_owner_id: actorId,
+        p_listing_id: route.id,
+        p_document_id: route.documentId,
+      });
+      return jsonResponse({ data: deleted });
+    }
+
     throw new ApiError(
       405,
       "METHOD_NOT_ALLOWED",
@@ -86,13 +141,52 @@ async function handleRequest(request: Request): Promise<Response> {
   }
 }
 
-type Route = { kind: "collection" } | { kind: "item"; id: string };
+type Route =
+  | { kind: "collection" }
+  | { kind: "item"; id: string }
+  | { kind: "submit"; id: string }
+  | { kind: "photos"; id: string }
+  | { kind: "photo"; id: string; photoId: string }
+  | { kind: "documents"; id: string }
+  | { kind: "document"; id: string; documentId: string };
 
 function matchRoute(url: URL): Route {
   const path = url.pathname.replace(/^\/(?:functions\/v1\/)?api(?=\/|$)/, "");
-  const collectionPath = "/v1/owner/listings";
-  if (path === collectionPath) {
+  if (path === "/v1/owner/listings") {
     return { kind: "collection" };
+  }
+
+  const submitMatch = path.match(/^\/v1\/owner\/listings\/([^/]+)\/submit$/);
+  if (submitMatch !== null) {
+    return { kind: "submit", id: requireUuid(submitMatch[1], "INVALID_LISTING_ID", "The listing ID must be a UUID.") };
+  }
+
+  const photosMatch = path.match(/^\/v1\/owner\/listings\/([^/]+)\/photos$/);
+  if (photosMatch !== null) {
+    return { kind: "photos", id: requireUuid(photosMatch[1], "INVALID_LISTING_ID", "The listing ID must be a UUID.") };
+  }
+
+  const photoMatch = path.match(/^\/v1\/owner\/listings\/([^/]+)\/photos\/([^/]+)$/);
+  if (photoMatch !== null) {
+    return {
+      kind: "photo",
+      id: requireUuid(photoMatch[1], "INVALID_LISTING_ID", "The listing ID must be a UUID."),
+      photoId: requireUuid(photoMatch[2], "INVALID_PHOTO_ID", "The photo ID must be a UUID."),
+    };
+  }
+
+  const documentsMatch = path.match(/^\/v1\/owner\/listings\/([^/]+)\/documents$/);
+  if (documentsMatch !== null) {
+    return { kind: "documents", id: requireUuid(documentsMatch[1], "INVALID_LISTING_ID", "The listing ID must be a UUID.") };
+  }
+
+  const documentMatch = path.match(/^\/v1\/owner\/listings\/([^/]+)\/documents\/([^/]+)$/);
+  if (documentMatch !== null) {
+    return {
+      kind: "document",
+      id: requireUuid(documentMatch[1], "INVALID_LISTING_ID", "The listing ID must be a UUID."),
+      documentId: requireUuid(documentMatch[2], "INVALID_DOCUMENT_ID", "The document ID must be a UUID."),
+    };
   }
 
   const itemMatch = path.match(/^\/v1\/owner\/listings\/([^/]+)$/);
@@ -104,15 +198,17 @@ function matchRoute(url: URL): Route {
     );
   }
 
-  const id = itemMatch[1];
-  if (!isUuid(id)) {
-    throw new ApiError(
-      400,
-      "INVALID_LISTING_ID",
-      "The listing ID must be a UUID.",
-    );
+  return {
+    kind: "item",
+    id: requireUuid(itemMatch[1], "INVALID_LISTING_ID", "The listing ID must be a UUID."),
+  };
+}
+
+function requireUuid(value: string, code: string, message: string): string {
+  if (!isUuid(value)) {
+    throw new ApiError(400, code, message);
   }
-  return { kind: "item", id };
+  return value;
 }
 
 async function requireOwner(request: Request): Promise<string> {
@@ -268,6 +364,39 @@ function mapBackendError(error: BackendErrorBody): ApiError | null {
         "LISTING_NOT_EDITABLE",
         "This listing cannot be edited in its current state.",
       );
+    case "PHOTO_NOT_FOUND":
+      return new ApiError(
+        404,
+        "PHOTO_NOT_FOUND",
+        "This photo was not found on the listing.",
+      );
+    case "DOCUMENT_NOT_FOUND":
+      return new ApiError(
+        404,
+        "DOCUMENT_NOT_FOUND",
+        "This attachment was not found on the listing.",
+      );
+    case "PHOTO_LIMIT_EXCEEDED":
+      return new ApiError(
+        422,
+        "PHOTO_LIMIT_EXCEEDED",
+        "A listing can have at most five photos.",
+      );
+    case "AUTHORITY_REQUIRED":
+      return new ApiError(
+        422,
+        "AUTHORITY_REQUIRED",
+        "Confirm the authority declaration before submitting.",
+      );
+    case "LISTING_INCOMPLETE":
+      return new ApiError(
+        422,
+        "LISTING_INCOMPLETE",
+        "Complete all required listing details, hours, vehicles and at least one photo before submitting.",
+      );
+    case "INVALID_STORAGE_PATH":
+    case "INVALID_PHOTO":
+    case "INVALID_DOCUMENT":
     case "INVALID_LISTING_FIELDS":
     case "INVALID_LISTING_LOCATION":
     case "INVALID_LISTING_VEHICLES":

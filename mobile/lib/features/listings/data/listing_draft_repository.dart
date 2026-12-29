@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:sthavya_mobile/features/listings/domain/listing_draft.dart';
 
 class ListingDraftPage {
@@ -15,6 +17,39 @@ abstract interface class ListingDraftRepository {
   Future<ListingDraft> saveDraft({
     String? id,
     required ListingDraftInput input,
+  });
+
+  Future<ListingPhoto> addPhoto({
+    required String listingId,
+    required Uint8List bytes,
+    required String fileName,
+    required String contentType,
+    required int displayOrder,
+  });
+
+  Future<void> deletePhoto({
+    required String listingId,
+    required String photoId,
+    required String storagePath,
+  });
+
+  Future<ListingDocument> addDocument({
+    required String listingId,
+    required Uint8List bytes,
+    required String fileName,
+    required String contentType,
+    required String documentType,
+  });
+
+  Future<void> deleteDocument({
+    required String listingId,
+    required String documentId,
+    required String storagePath,
+  });
+
+  Future<ListingDraft> submitListing({
+    required String listingId,
+    required bool authorityDeclared,
   });
 }
 
