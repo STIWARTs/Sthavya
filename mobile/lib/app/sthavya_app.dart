@@ -4,11 +4,17 @@ import 'package:sthavya_mobile/features/auth/data/auth_repository.dart';
 import 'package:sthavya_mobile/features/auth/presentation/auth_screen.dart';
 import 'package:sthavya_mobile/features/auth/presentation/auth_view_model.dart';
 import 'package:sthavya_mobile/features/auth/presentation/password_update_screen.dart';
+import 'package:sthavya_mobile/features/listings/data/listing_draft_repository.dart';
 
 class SthavyaApp extends StatefulWidget {
-  const SthavyaApp({required this.authRepository, super.key});
+  const SthavyaApp({
+    required this.authRepository,
+    required this.listingDraftRepository,
+    super.key,
+  });
 
   final AuthRepository authRepository;
+  final ListingDraftRepository listingDraftRepository;
 
   @override
   State<SthavyaApp> createState() => _SthavyaAppState();
@@ -50,7 +56,11 @@ class _SthavyaAppState extends State<SthavyaApp> {
           }
           final account = _viewModel.account;
           if (account != null) {
-            return HomeScreen(account: account, viewModel: _viewModel);
+            return HomeScreen(
+              account: account,
+              viewModel: _viewModel,
+              listingDraftRepository: widget.listingDraftRepository,
+            );
           }
           return AuthScreen(viewModel: _viewModel);
         },

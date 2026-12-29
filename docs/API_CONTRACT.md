@@ -24,7 +24,7 @@ Errors use the same shape across routes.
 | 403 | Account cannot perform this action |
 | 404 | Resource unavailable to this account |
 | 409 | Conflict, including SLOT_UNAVAILABLE, PRICE_CHANGED, INVALID_TRANSITION or REQUEST_ID_REUSED |
-| 422 | Valid input fails a business rule, such as OUTSIDE_OPERATING_HOURS |
+| 422 | Valid input fails a business rule, such as OUTSIDE_OPERATING_HOURS, INVALID_DIMENSIONS, INVALID_LISTING_LOCATION or INVALID_LISTING_HOURS |
 | 500 | Unexpected error with a generic message |
 
 ## Destination lookup
@@ -51,6 +51,8 @@ The lookup uses Google Places. The client creates a session ID per search and us
 | GET /listings/{id} | Driver or owner | Approved, active public detail |
 
 Listing fields for create or patch include `title`, `description`, `address_private`, `locality`, `latitude`, `longitude`, `access_instructions`, `parking_type`, `length_m`, `width_m`, `vehicle_types`, `hourly_rate_paise`, `minimum_minutes`, `time_zone` and `hours`. Hours are an array of `{ "weekday": 1, "opens_at": "09:00", "closes_at": "20:00" }`. The pilot accepts Asia/Kolkata. Vehicle types are TWO_WHEELER, HATCHBACK, SEDAN and SUV. Parking types are OPEN and COVERED. Drafts can be incomplete. Submission requires all listing fields, at least one photo, a vehicle type and an operating day. Submit `{ "authority_declared": true }`. An approved listing with current or future confirmed or checked-in bookings cannot receive material edits.
+
+M05 implements the owner create, list, detail and patch routes above. Create accepts an incomplete body and returns an inactive DEMO DRAFT. List responses use `{ "data": [...], "next_offset": null }`; detail and mutations use `{ "data": {...} }`. Owners can edit only their own DRAFT or REJECTED listings; editing a REJECTED listing returns it to DRAFT. Saving base fields, vehicle types and operating hours is atomic. Photos and submission remain deferred to M06.
 
 | Method and path | Actor | Request and result |
 | --- | --- | --- |

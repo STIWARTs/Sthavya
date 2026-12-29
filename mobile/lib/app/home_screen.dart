@@ -2,13 +2,21 @@ import 'package:material_ui/material_ui.dart';
 import 'package:sthavya_mobile/app/about_screen.dart';
 import 'package:sthavya_mobile/features/auth/domain/auth_account.dart';
 import 'package:sthavya_mobile/features/auth/presentation/auth_view_model.dart';
+import 'package:sthavya_mobile/features/listings/data/listing_draft_repository.dart';
+import 'package:sthavya_mobile/features/listings/presentation/owner_listings_section.dart';
 import 'package:sthavya_mobile/features/profile/presentation/profile_screen.dart';
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({required this.account, required this.viewModel, super.key});
+  const HomeScreen({
+    required this.account,
+    required this.viewModel,
+    required this.listingDraftRepository,
+    super.key,
+  });
 
   final AuthAccount account;
   final AuthViewModel viewModel;
+  final ListingDraftRepository listingDraftRepository;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -51,6 +59,17 @@ class _HomeScreenState extends State<HomeScreen> {
     final isOwner = widget.account.accountType == AccountType.owner;
     final isDriverView = !isOwner || _driverMode;
 
+    if (isOwner && !isDriverView) {
+      return Padding(
+        padding: const EdgeInsets.all(24),
+        child: OwnerListingsSection(
+          fullName: widget.account.fullName,
+          repository: widget.listingDraftRepository,
+          onSwitchToDriver: () => setState(() => _driverMode = true),
+        ),
+      );
+    }
+
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
@@ -92,12 +111,8 @@ class _HomeScreenState extends State<HomeScreen> {
               const SizedBox(height: 24),
               OutlinedButton(
                 key: const Key('switch-account-mode'),
-                onPressed: () => setState(() => _driverMode = !_driverMode),
-                child: Text(
-                  _driverMode
-                      ? 'Switch to owner mode'
-                      : 'Switch to driver mode',
-                ),
+                onPressed: () => setState(() => _driverMode = false),
+                child: Text('Switch to owner mode'),
               ),
             ],
           ],

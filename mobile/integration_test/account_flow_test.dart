@@ -5,6 +5,8 @@ import 'package:integration_test/integration_test.dart';
 import 'package:sthavya_mobile/app/sthavya_app.dart';
 import 'package:sthavya_mobile/features/auth/data/secure_auth_storage.dart';
 import 'package:sthavya_mobile/features/auth/data/supabase_auth_repository.dart';
+import 'package:sthavya_mobile/features/listings/data/listing_draft_repository.dart';
+import 'package:sthavya_mobile/features/listings/domain/listing_draft.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 void main() {
@@ -38,6 +40,7 @@ void main() {
       await tester.pumpWidget(
         SthavyaApp(
           authRepository: SupabaseAuthRepository(Supabase.instance.client),
+          listingDraftRepository: _EmptyListingDraftRepository(),
         ),
       );
       await tester.pumpAndSettle();
@@ -97,4 +100,23 @@ void main() {
 Future<void> _enter(WidgetTester tester, Key field, String value) async {
   await tester.ensureVisible(find.byKey(field));
   await tester.enterText(find.byKey(field), value);
+}
+
+class _EmptyListingDraftRepository implements ListingDraftRepository {
+  @override
+  Future<ListingDraftPage> listOwnerDrafts({
+    int limit = 20,
+    int offset = 0,
+  }) async => const ListingDraftPage(drafts: [], nextOffset: null);
+
+  @override
+  Future<ListingDraft> getOwnerDraft(String id) =>
+      throw UnimplementedError('The account-flow test does not load drafts.');
+
+  @override
+  Future<ListingDraft> saveDraft({
+    String? id,
+    required ListingDraftInput input,
+  }) =>
+      throw UnimplementedError('The account-flow test does not save drafts.');
 }

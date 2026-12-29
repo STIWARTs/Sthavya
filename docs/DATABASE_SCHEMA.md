@@ -1,6 +1,6 @@
 # Database schema and booking lifecycle
 
-This document defines the PostgreSQL contract implemented through ordered Supabase migrations. M02 implements profiles and listings; M03 adds the shared schedule, bookings, and transactional schedule operations. Later milestone tables and operations remain planned. IDs are UUIDs, instants are timestamptz, monetary amounts are integer paise, and dates for weekly hours are interpreted in the listing time zone.
+This document defines the PostgreSQL contract implemented through ordered Supabase migrations. M02 implements profiles and listings; M03 adds the shared schedule, bookings, and transactional schedule operations; M05 adds transactional owner listing-draft operations. Later milestone tables and operations remain planned. IDs are UUIDs, instants are timestamptz, monetary amounts are integer paise, and dates for weekly hours are interpreted in the listing time zone.
 
 ## Tables
 
@@ -24,6 +24,12 @@ Listing access instructions are a private listing field named access_instruction
 All IDs and foreign keys are UUID. Primary IDs are generated UUIDs except profile IDs, which match account IDs. Unless marked nullable, fields are required after submission. Draft-only listing fields may be null until submission. Text fields are text, flags are boolean, all created/updated and lifecycle times are timestamptz, and created_at defaults to the database clock. Status and type fields use text with explicit allowed-value checks. Time-of-day fields use time without time zone. Prices use bigint and duration minutes use integer.
 
 A draft starts inactive with is_demo true and time_zone Asia/Kolkata. Submission validates the complete listing, including one to five photos. Location is a geography point with longitude first when constructing the point. Store no phone or vehicle number unless a later workflow establishes a need.
+
+## M05 listing draft operations
+
+The Edge API creates, lists, retrieves, and updates owner listings in the DRAFT state. Saving a listing and replacing its vehicle types and weekly hours runs in one database function and transaction. The function locks the listing row before editing, verifies the owner profile, and returns only records belonging to that owner. Incomplete drafts are allowed and remain inactive DEMO records. Editing a REJECTED listing returns it to DRAFT; other listing states are not editable in M05.
+
+The API accepts latitude and longitude together and stores them as a geography point with longitude first. Hourly rates are integer paise. Photos, authority declaration, and submission for review are deferred to M06.
 
 ## Constraints and indexes
 

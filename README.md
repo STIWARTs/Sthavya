@@ -49,6 +49,24 @@ flutter test integration_test/account_flow_test.dart -d <android-device-id> \
 
 The smoke test creates a uniquely named synthetic `DEMO` account in the local database and exercises registration, role switching, sign-out, sign-in and password-reset request.
 
+### M05 owner listing drafts
+
+The owner dashboard can create, list, reopen and update incomplete listing drafts. Drafts are stored as inactive DEMO records. Enter coordinates as latitude and longitude; prices entered in rupees are stored as integer paise. Photo uploads and submission for review are deferred to M06.
+
+Start the local Edge API in a separate terminal:
+
+```bash
+supabase functions serve api --no-verify-jwt
+```
+
+Run the M05 Android smoke test from `mobile/` with local Supabase and an Android emulator:
+
+```bash
+flutter test integration_test/listing_draft_flow_test.dart -d <android-device-id> \
+  --dart-define=SUPABASE_URL=http://10.0.2.2:54321 \
+  --dart-define=SUPABASE_ANON_KEY=<local-anon-key>
+```
+
 ## Local Supabase backend (M02)
 
 Prerequisites:

@@ -5,6 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sthavya_mobile/app/sthavya_app.dart';
 import 'package:sthavya_mobile/features/auth/data/auth_repository.dart';
 import 'package:sthavya_mobile/features/auth/domain/auth_account.dart';
+import 'package:sthavya_mobile/features/listings/data/listing_draft_repository.dart';
+import 'package:sthavya_mobile/features/listings/domain/listing_draft.dart';
 
 void main() {
   testWidgets(
@@ -12,7 +14,12 @@ void main() {
     (tester) async {
       final repository = _FakeAuthRepository();
       addTearDown(repository.dispose);
-      await tester.pumpWidget(SthavyaApp(authRepository: repository));
+      await tester.pumpWidget(
+        SthavyaApp(
+          authRepository: repository,
+          listingDraftRepository: _FakeListingDraftRepository(),
+        ),
+      );
       await tester.pumpAndSettle();
 
       await tester.tap(find.text('Create an account'));
@@ -99,7 +106,12 @@ void main() {
   ) async {
     final repository = _FakeAuthRepository();
     addTearDown(repository.dispose);
-    await tester.pumpWidget(SthavyaApp(authRepository: repository));
+    await tester.pumpWidget(
+      SthavyaApp(
+        authRepository: repository,
+        listingDraftRepository: _FakeListingDraftRepository(),
+      ),
+    );
     await tester.pumpAndSettle();
 
     repository.emitRecovery();
@@ -122,7 +134,12 @@ void main() {
   ) async {
     final repository = _FakeAuthRepository();
     addTearDown(repository.dispose);
-    await tester.pumpWidget(SthavyaApp(authRepository: repository));
+    await tester.pumpWidget(
+      SthavyaApp(
+        authRepository: repository,
+        listingDraftRepository: _FakeListingDraftRepository(),
+      ),
+    );
     await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(const Key('auth-submit')));
@@ -222,4 +239,22 @@ class _FakeAuthRepository implements AuthRepository {
   }
 
   Future<void> dispose() => _authChanges.close();
+}
+
+class _FakeListingDraftRepository implements ListingDraftRepository {
+  @override
+  Future<ListingDraftPage> listOwnerDrafts({
+    int limit = 20,
+    int offset = 0,
+  }) async => const ListingDraftPage(drafts: [], nextOffset: null);
+
+  @override
+  Future<ListingDraft> getOwnerDraft(String id) =>
+      throw UnimplementedError('The auth flow does not load listing drafts.');
+
+  @override
+  Future<ListingDraft> saveDraft({
+    String? id,
+    required ListingDraftInput input,
+  }) => throw UnimplementedError('The auth flow does not save listing drafts.');
 }
