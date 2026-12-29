@@ -8,6 +8,7 @@ import {
   ApiError,
   parseListingDraftInput,
 } from "./listing_draft_validation.ts";
+import { parseSearchQuery } from "./search_validation.ts";
 import {
   parseDocumentInput,
   parsePhotoInput,
@@ -41,6 +42,25 @@ async function handleRequest(request: Request): Promise<Response> {
     if (isAdminRoute(route)) {
       const adminId = await requireRole(request, "ADMIN");
       return await handleAdminRoute(request, route, adminId);
+    }
+
+    if (route.kind === "public_listings" && request.method === "GET") {
+      await requireAnyAccount(request);
+      return await handleSearchListings(request);
+    }
+
+    if (route.kind === "public_listing" && request.method === "GET") {
+      await requireAnyAccount(request);
+      const url = new URL(request.url);
+      const detail = await rpc("get_public_listing_detail", {
+        p_listing_id: route.id,
+        p_start_at: url.searchParams.get("start_at"),
+        p_end_at: url.searchParams.get("end_at"),
+      });
+      if (detail === null) {
+        throw new ApiError(404, "LISTING_NOT_FOUND", "Listing not found.");
+      }
+      return jsonResponse({ data: detail });
     }
 
     const actorId = await requireRole(request, "OWNER");
@@ -161,6 +181,8 @@ type AdminRoute =
 
 type Route =
   | AdminRoute
+  | { kind: "public_listings" }
+  | { kind: "public_listing"; id: string }
   | { kind: "collection" }
   | { kind: "item"; id: string }
   | { kind: "submit"; id: string }
@@ -255,6 +277,22 @@ async function handleAdminRoute(
 
 function matchRoute(url: URL): Route {
   const path = url.pathname.replace(/^\/(?:functions\/v1\/)?api(?=\/|$)/, "");
+  if (path === "/v1/listings") {
+    return { kind: "public_listings" };
+  }
+
+  const publicItemMatch = path.match(/^\/v1\/listings\/([^/]+)$/);
+  if (publicItemMatch !== null) {
+    return {
+      kind: "public_listing",
+      id: requireUuid(
+        publicItemMatch[1],
+        "INVALID_LISTING_ID",
+        "The listing ID must be a UUID.",
+      ),
+    };
+  }
+
   if (path === "/v1/admin/listings") {
     return { kind: "admin_listings" };
   }
@@ -351,6 +389,65 @@ function requireUuid(value: string, code: string, message: string): string {
     throw new ApiError(400, code, message);
   }
   return value;
+}
+
+async function handleSearchListings(request: Request): Promise<Response> {
+  const url = new URL(request.url);
+  const query = parseSearchQuery(url.searchParams);
+  const limit = parsePaginationValue(url.searchParams.get("limit"), 20, 100);
+  const offset = parsePaginationValue(
+    url.searchParams.get("offset"),
+    0,
+    2_147_483_647,
+  );
+  const rows = await rpc("search_available_listings", {
+    p_lat: query.lat,
+    p_lng: query.lng,
+    p_start_at: query.start_at,
+    p_end_at: query.end_at,
+    p_vehicle_type: query.vehicle_type,
+    p_radius_m: query.radius_m,
+    p_min_hourly_rate_paise: query.min_hourly_rate_paise,
+    p_max_hourly_rate_paise: query.max_hourly_rate_paise,
+    p_parking_type: query.parking_type,
+    p_sort: query.sort,
+    p_limit: limit + 1,
+    p_offset: offset,
+  });
+  if (!Array.isArray(rows)) {
+    throw new Error("The search query returned an invalid response.");
+  }
+  const hasMore = rows.length > limit;
+  return jsonResponse({
+    data: rows.slice(0, limit),
+    next_offset: hasMore ? offset + limit : null,
+  });
+}
+
+async function requireAnyAccount(request: Request): Promise<string> {
+  const authorization = request.headers.get("authorization");
+  const token = authorization?.match(/^Bearer\s+(.+)$/i)?.[1];
+  if (token === undefined) {
+    throw new ApiError(401, "UNAUTHENTICATED", "Sign in to continue.");
+  }
+  const baseUrl = requiredEnvironment("SUPABASE_URL").replace(/\/+$/, "");
+  const authResponse = await fetch(`${baseUrl}/auth/v1/user`, {
+    headers: {
+      apikey: requiredEnvironment("SUPABASE_ANON_KEY"),
+      authorization: `Bearer ${token}`,
+    },
+  });
+  if (authResponse.status === 401 || authResponse.status === 403) {
+    throw new ApiError(401, "UNAUTHENTICATED", "Your session is not valid.");
+  }
+  if (!authResponse.ok) {
+    throw new Error("Auth verification failed.");
+  }
+  const user = await authResponse.json() as { id?: unknown };
+  if (typeof user.id !== "string" || !isUuid(user.id)) {
+    throw new ApiError(401, "UNAUTHENTICATED", "Your session is not valid.");
+  }
+  return user.id;
 }
 
 async function requireRole(
