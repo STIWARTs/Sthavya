@@ -150,30 +150,3 @@ Each milestone is complete only when its tests pass and its expected output is r
 ## Test approach
 
 Use Flutter unit and widget tests and an Android integration smoke test. Use pgTAP for database rules and separate concurrent connections for race tests. Test Edge Function business logic with Deno tests and the admin with Vitest and React Testing Library. Run local integration tests against Supabase. The product's security and real-data readiness require a separate qualified review before a pilot.
-
-## First implementation task
-
-Begin with M01 only after approval. Create the Android project with Flutter's generator, using provisional application ID `com.example.sthavya_mobile`. Production identity remains undecided. Use only Flutter SDK, `flutter_test` and the generated `flutter_lints` dependency. Record Flutter 3.50.4 in `.flutter-version` and document prerequisites in the root README.
-
-Keep `lib/main.dart` as the entry point and place the app widget in `lib/app/`. Add a home screen with the STHAVYA title and an About button that opens an About screen. Test the navigation and back action. Do not add accounts, booking, maps, admin, backend or additional packages in M01.
-
-Run from the repository root after verifying the prerequisites.
-
-```bash
-flutter --version
-flutter create --platforms=android --org com.example --project-name sthavya_mobile mobile
-cd mobile
-flutter pub get
-dart format --output=none --set-exit-if-changed lib test
-flutter analyze
-flutter test
-flutter build apk --debug
-```
-
-Replace the generated counter test with the shell widget test. Expected results are Flutter 3.50.4, clean formatting and analysis, passing widget tests and a debug APK at `mobile/build/app/outputs/flutter-apk/app-debug.apk`. Android build requires the Android SDK and accepted SDK licences. If tooling is absent, report the blocked checks accurately.
-
-## Prompt for the coding model
-
-```text
-Read AGENTS.md and docs/IMPLEMENTATION_PLAN.md, then implement M01 only. Use Flutter 3.50.4 and create the Android-only mobile project with provisional ID com.example.sthavya_mobile. Add .flutter-version and a root README with prerequisites and commands. Replace the counter with a Material STHAVYA home screen and an About screen reachable by a button, with back navigation. Keep main.dart as the entry point and put the app widget under lib/app/. Add a widget test for the navigation and back action. Use only the Flutter SDK and generated test/lint dependencies. Run formatting, flutter analyze, flutter test and flutter build apk --debug when tooling is available. Report results and any blocked checks. Preserve the original specification and stop after M01.
-```

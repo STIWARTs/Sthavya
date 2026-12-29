@@ -47,8 +47,12 @@ class _HomeScreenState extends State<HomeScreen> {
     final isOwner = widget.account.accountType == AccountType.owner;
     final isDriverView = !isOwner || _driverMode;
 
+    final hideTopBar = isDriverView && !_showProfile && _selectedTab == 0;
+
     return Scaffold(
-      appBar: AppBar(
+      appBar: hideTopBar
+          ? null
+          : AppBar(
         titleSpacing: SthavyaSpacing.lg,
         title: Row(
           children: [

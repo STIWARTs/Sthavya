@@ -7,30 +7,48 @@ import 'package:sthavya_mobile/features/discovery/presentation/discovery_screen.
 import 'package:sthavya_mobile/features/listings/domain/listing_draft.dart';
 
 void main() {
-  testWidgets('driver can search, toggle list/map, and open detail quote', (
-    tester,
-  ) async {
-    final repo = _FakeDiscoveryRepository(results: const [_sampleListing]);
-    await tester.pumpWidget(_app(repo));
-    await tester.pumpAndSettle();
+  testWidgets(
+    'driver starts on map with DEMO Raipur bay, sees owner photos and reviews, searches, toggles list/map, and opens detail quote',
+    (tester) async {
+      final repo = _FakeDiscoveryRepository(results: const [_sampleListing]);
+      await tester.pumpWidget(_app(repo));
+      await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const Key('search-parking-btn')));
-    await tester.pumpAndSettle();
-    expect(find.text('DEMO Covered Bay'), findsOneWidget);
-    expect(find.textContaining('₹60 estimated total'), findsOneWidget);
+      // Starts on the full-screen map view with the DEMO Raipur pin sheet.
+      expect(find.byKey(const Key('discovery-map-view')), findsOneWidget);
+      expect(find.byKey(const Key('demo-parking-sheet')), findsOneWidget);
+      expect(find.text('DEMO Civil Lines Bay'), findsOneWidget);
+      expect(find.text('3D circular view'), findsNothing);
+      expect(find.text('Photos by owner'), findsOneWidget);
+      expect(find.text('Reviews'), findsWidgets);
 
-    await tester.tap(find.text('Map'));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('discovery-map-view')), findsOneWidget);
-    expect(find.text('DEMO Covered Bay'), findsOneWidget);
+      // Search parking and inspect result on the map.
+      await tester.tap(find.byKey(const Key('search-parking-btn')));
+      await tester.pumpAndSettle();
+      expect(find.text('DEMO Covered Bay'), findsWidgets);
+      expect(find.textContaining('₹60 estimated total'), findsOneWidget);
 
-    await tester.ensureVisible(find.byKey(const Key('discovery-result-bay-1')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('discovery-result-bay-1')));
-    await tester.pumpAndSettle();
-    expect(find.text('Parking details'), findsOneWidget);
-    expect(find.byKey(const Key('review-booking-cta')), findsOneWidget);
-  });
+      // Switch to List view and back to Map view.
+      await tester.tap(find.text('List'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('discovery-map-view')), findsNothing);
+      expect(find.text('DEMO Covered Bay'), findsOneWidget);
+
+      await tester.tap(find.text('Map'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('discovery-map-view')), findsOneWidget);
+
+      // Open booking detail quote.
+      await tester.ensureVisible(
+        find.byKey(const Key('discovery-result-bay-1')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('discovery-result-bay-1')));
+      await tester.pumpAndSettle();
+      expect(find.text('Parking details'), findsOneWidget);
+      expect(find.byKey(const Key('review-booking-cta')), findsOneWidget);
+    },
+  );
 
   testWidgets('empty search shows clear empty state', (tester) async {
     final repo = _FakeDiscoveryRepository(results: const []);
