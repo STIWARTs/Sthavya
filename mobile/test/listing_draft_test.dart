@@ -1,5 +1,6 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:sthavya_mobile/app/theme/sthavya_theme.dart';
 import 'package:sthavya_mobile/features/listings/data/listing_draft_repository.dart';
 import 'package:sthavya_mobile/features/listings/domain/listing_draft.dart';
 import 'package:sthavya_mobile/features/listings/presentation/owner_listings_section.dart';
@@ -15,6 +16,9 @@ void main() {
     await tester.tap(find.byKey(const Key('listing-listing-1')));
     await tester.pumpAndSettle();
     expect(repository.getCalls, 1);
+
+    await tester.tap(find.byKey(const Key('listing-step-next')));
+    await tester.pumpAndSettle();
     expect(
       tester
           .widget<TextFormField>(find.byKey(const Key('listing-title')))
@@ -27,11 +31,8 @@ void main() {
       find.byKey(const Key('listing-title')),
       'DEMO Updated Bay',
     );
-    await tester.scrollUntilVisible(
-      find.byKey(const Key('save-listing-draft')),
-      300,
-      scrollable: _formScrollable(),
-    );
+    await tester.tap(find.byKey(const Key('listing-step-next')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('save-listing-draft')));
     await tester.pumpAndSettle();
 
@@ -48,12 +49,7 @@ void main() {
 
     await tester.tap(find.byKey(const Key('add-listing')));
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(
-      find.byKey(const Key('save-listing-draft')),
-      300,
-      scrollable: _formScrollable(),
-    );
-    await tester.tap(find.byKey(const Key('save-listing-draft')));
+    await tester.tap(find.byKey(const Key('save-listing-draft-quick')));
     await tester.pumpAndSettle();
 
     expect(repository.saveCalls, 1);
@@ -69,17 +65,12 @@ void main() {
     await tester.tap(find.byKey(const Key('add-listing')));
     await tester.pumpAndSettle();
 
-    await tester.scrollUntilVisible(
-      find.byKey(const Key('listing-rate')),
-      300,
-      scrollable: _formScrollable(),
-    );
+    await tester.tap(find.byKey(const Key('listing-step-next')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('listing-step-next')));
+    await tester.pumpAndSettle();
+
     await tester.enterText(find.byKey(const Key('listing-rate')), '30.50');
-    await tester.scrollUntilVisible(
-      find.byKey(const Key('save-listing-draft')),
-      300,
-      scrollable: _formScrollable(),
-    );
     await tester.tap(find.byKey(const Key('save-listing-draft')));
     await tester.pumpAndSettle();
 
@@ -93,18 +84,10 @@ void main() {
     await tester.tap(find.byKey(const Key('add-listing')));
     await tester.pumpAndSettle();
 
-    await tester.scrollUntilVisible(
-      find.byKey(const Key('listing-length')),
-      300,
-      scrollable: _formScrollable(),
-    );
+    await tester.tap(find.byKey(const Key('listing-step-next')));
+    await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('listing-length')), '0');
-    await tester.scrollUntilVisible(
-      find.byKey(const Key('save-listing-draft')),
-      300,
-      scrollable: _formScrollable(),
-    );
-    await tester.tap(find.byKey(const Key('save-listing-draft')));
+    await tester.tap(find.byKey(const Key('listing-step-next')));
     await tester.pumpAndSettle();
 
     expect(
@@ -116,6 +99,7 @@ void main() {
 }
 
 Widget _app(ListingDraftRepository repository) => MaterialApp(
+  theme: SthavyaTheme.light(useSystemFont: true),
   home: Scaffold(
     body: OwnerListingsSection(
       fullName: 'DEMO Owner',
@@ -124,13 +108,6 @@ Widget _app(ListingDraftRepository repository) => MaterialApp(
     ),
   ),
 );
-
-Finder _formScrollable() => find
-    .descendant(
-      of: find.byType(Scaffold).last,
-      matching: find.byType(Scrollable),
-    )
-    .first;
 
 ListingDraft _draft({
   required String id,

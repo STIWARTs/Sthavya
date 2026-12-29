@@ -1,4 +1,7 @@
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:sthavya_mobile/app/theme/sthavya_theme.dart';
+import 'package:sthavya_mobile/app/widgets/sthavya_widgets.dart';
 import 'package:sthavya_mobile/features/auth/domain/auth_account.dart';
 import 'package:sthavya_mobile/features/auth/presentation/auth_view_model.dart';
 
@@ -20,6 +23,7 @@ class _AuthScreenState extends State<AuthScreen> {
   final _passwordController = TextEditingController();
   _AuthFlow _flow = _AuthFlow.signIn;
   AccountType _accountType = AccountType.driver;
+  bool _obscurePassword = true;
 
   @override
   void dispose() {
@@ -32,140 +36,215 @@ class _AuthScreenState extends State<AuthScreen> {
   @override
   Widget build(BuildContext context) {
     final title = switch (_flow) {
-      _AuthFlow.signIn => 'Sign in',
+      _AuthFlow.signIn => 'Welcome back',
       _AuthFlow.signUp => 'Create your account',
       _AuthFlow.recoverPassword => 'Reset your password',
+    };
+    final subtitle = switch (_flow) {
+      _AuthFlow.signIn => 'Sign in to find or manage parking bays.',
+      _AuthFlow.signUp => 'Set up a DEMO driver or owner profile in seconds.',
+      _AuthFlow.recoverPassword => 'Enter your email and we will send a link.',
     };
 
     return Scaffold(
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.symmetric(
+              horizontal: SthavyaSpacing.lg,
+              vertical: SthavyaSpacing.xxl,
+            ),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 420),
-              child: Form(
-                key: _formKey,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      'STHAVYA',
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.headlineMedium,
-                    ),
-                    const SizedBox(height: 8),
-                    Text(title, textAlign: TextAlign.center),
-                    const SizedBox(height: 24),
-                    if (_flow == _AuthFlow.signUp) ...[
-                      TextFormField(
-                        key: const Key('register-name'),
-                        controller: _fullNameController,
-                        textCapitalization: TextCapitalization.words,
-                        decoration: const InputDecoration(
-                          labelText: 'Full name',
-                          border: OutlineInputBorder(),
-                        ),
-                        validator: (value) =>
-                            value == null || value.trim().isEmpty
-                            ? 'Enter your name'
-                            : null,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Column(
+                    children: [
+                      const SthavyaBrandMark(size: 56),
+                      const SizedBox(height: SthavyaSpacing.md),
+                      Text(
+                        'STHAVYA',
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.headlineLarge
+                            ?.copyWith(letterSpacing: 0.6),
                       ),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 6),
+                      const SthavyaDemoBadge(label: 'DEMO · No payment'),
                     ],
-                    TextFormField(
-                      key: const Key('auth-email'),
-                      controller: _emailController,
-                      keyboardType: TextInputType.emailAddress,
-                      autocorrect: false,
-                      decoration: const InputDecoration(
-                        labelText: 'Email',
-                        border: OutlineInputBorder(),
-                      ),
-                      validator: _validateEmail,
-                    ),
-                    if (_flow != _AuthFlow.recoverPassword) ...[
-                      const SizedBox(height: 16),
-                      TextFormField(
-                        key: const Key('auth-password'),
-                        controller: _passwordController,
-                        obscureText: true,
-                        decoration: const InputDecoration(
-                          labelText: 'Password',
-                          border: OutlineInputBorder(),
-                        ),
-                        validator: (value) {
-                          if (value == null || value.isEmpty) {
-                            return 'Enter your password';
-                          }
-                          if (_flow == _AuthFlow.signUp && value.length < 8) {
-                            return 'Use at least 8 characters';
-                          }
-                          return null;
-                        },
-                      ),
-                    ],
-                    if (_flow == _AuthFlow.signUp) ...[
-                      const SizedBox(height: 16),
-                      DropdownButtonFormField<AccountType>(
-                        key: const Key('register-account-type'),
-                        initialValue: _accountType,
-                        decoration: const InputDecoration(
-                          labelText: 'Account type',
-                          border: OutlineInputBorder(),
-                        ),
-                        items: AccountType.values
-                            .map(
-                              (type) => DropdownMenuItem(
-                                value: type,
-                                child: Text(type.label),
+                  ).sthavyaFadeSlide(context),
+                  const SizedBox(height: SthavyaSpacing.xxl),
+                  SthavyaCard(
+                    padding: const EdgeInsets.all(SthavyaSpacing.xl),
+                    child: Form(
+                      key: _formKey,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            title,
+                            style: Theme.of(context).textTheme.headlineSmall,
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            subtitle,
+                            style: Theme.of(context).textTheme.bodyMedium,
+                          ),
+                          const SizedBox(height: SthavyaSpacing.xl),
+                          if (_flow == _AuthFlow.signUp) ...[
+                            TextFormField(
+                              key: const Key('register-name'),
+                              controller: _fullNameController,
+                              textCapitalization: TextCapitalization.words,
+                              decoration: const InputDecoration(
+                                labelText: 'Full name',
+                                prefixIcon: Icon(LucideIcons.user, size: 18),
                               ),
-                            )
-                            .toList(),
-                        onChanged: (value) {
-                          if (value != null) {
-                            setState(() => _accountType = value);
-                          }
-                        },
+                              validator: (value) =>
+                                  value == null || value.trim().isEmpty
+                                  ? 'Enter your name'
+                                  : null,
+                            ),
+                            const SizedBox(height: SthavyaSpacing.lg),
+                          ],
+                          TextFormField(
+                            key: const Key('auth-email'),
+                            controller: _emailController,
+                            keyboardType: TextInputType.emailAddress,
+                            autocorrect: false,
+                            decoration: const InputDecoration(
+                              labelText: 'Email',
+                              prefixIcon: Icon(LucideIcons.mail, size: 18),
+                            ),
+                            validator: _validateEmail,
+                          ),
+                          if (_flow != _AuthFlow.recoverPassword) ...[
+                            const SizedBox(height: SthavyaSpacing.lg),
+                            TextFormField(
+                              key: const Key('auth-password'),
+                              controller: _passwordController,
+                              obscureText: _obscurePassword,
+                              decoration: InputDecoration(
+                                labelText: 'Password',
+                                prefixIcon: const Icon(
+                                  LucideIcons.lock,
+                                  size: 18,
+                                ),
+                                suffixIcon: IconButton(
+                                  tooltip: _obscurePassword
+                                      ? 'Show password'
+                                      : 'Hide password',
+                                  icon: Icon(
+                                    _obscurePassword
+                                        ? LucideIcons.eye
+                                        : LucideIcons.eyeOff,
+                                    size: 18,
+                                  ),
+                                  onPressed: () => setState(
+                                    () => _obscurePassword = !_obscurePassword,
+                                  ),
+                                ),
+                              ),
+                              validator: (value) {
+                                if (value == null || value.isEmpty) {
+                                  return 'Enter your password';
+                                }
+                                if (_flow == _AuthFlow.signUp &&
+                                    value.length < 8) {
+                                  return 'Use at least 8 characters';
+                                }
+                                return null;
+                              },
+                            ),
+                          ],
+                          if (_flow == _AuthFlow.signUp) ...[
+                            const SizedBox(height: SthavyaSpacing.lg),
+                            DropdownButtonFormField<AccountType>(
+                              key: const Key('register-account-type'),
+                              initialValue: _accountType,
+                              decoration: const InputDecoration(
+                                labelText: 'Account type',
+                                prefixIcon: Icon(
+                                  LucideIcons.shieldCheck,
+                                  size: 18,
+                                ),
+                              ),
+                              items: AccountType.values
+                                  .map(
+                                    (type) => DropdownMenuItem(
+                                      value: type,
+                                      child: Text(type.label),
+                                    ),
+                                  )
+                                  .toList(),
+                              onChanged: (value) {
+                                if (value != null) {
+                                  setState(() => _accountType = value);
+                                }
+                              },
+                            ),
+                          ],
+                          if (widget.viewModel.errorMessage
+                              case final msg?) ...[
+                            const SizedBox(height: SthavyaSpacing.lg),
+                            SthavyaNoticeBanner(
+                              key: const Key('auth-error'),
+                              message: msg,
+                              isError: true,
+                            ),
+                          ],
+                          if (widget.viewModel.noticeMessage
+                              case final msg?) ...[
+                            const SizedBox(height: SthavyaSpacing.lg),
+                            SthavyaNoticeBanner(
+                              key: const Key('auth-notice'),
+                              message: msg,
+                            ),
+                          ],
+                          const SizedBox(height: SthavyaSpacing.xl),
+                          FilledButton(
+                            key: const Key('auth-submit'),
+                            onPressed: widget.viewModel.isBusy ? null : _submit,
+                            child: widget.viewModel.isBusy
+                                ? const SizedBox(
+                                    height: 20,
+                                    width: 20,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : Text(switch (_flow) {
+                                    _AuthFlow.signIn => 'Sign in',
+                                    _AuthFlow.signUp => 'Create account',
+                                    _AuthFlow.recoverPassword =>
+                                      'Send reset link',
+                                  }),
+                          ),
+                        ],
                       ),
-                    ],
-                    if (widget.viewModel.errorMessage case final message?)
-                      _StatusText(message: message, isError: true),
-                    if (widget.viewModel.noticeMessage case final message?)
-                      _StatusText(message: message),
-                    const SizedBox(height: 20),
-                    FilledButton(
-                      key: const Key('auth-submit'),
-                      onPressed: widget.viewModel.isBusy ? null : _submit,
-                      child: widget.viewModel.isBusy
-                          ? const SizedBox(
-                              height: 20,
-                              width: 20,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : Text(switch (_flow) {
-                              _AuthFlow.signIn => 'Sign in',
-                              _AuthFlow.signUp => 'Create account',
-                              _AuthFlow.recoverPassword => 'Send reset link',
-                            }),
                     ),
-                    const SizedBox(height: 8),
-                    if (_flow == _AuthFlow.signIn) ...[
-                      TextButton(
-                        onPressed: () => _changeFlow(_AuthFlow.recoverPassword),
-                        child: const Text('Forgot password?'),
-                      ),
-                      TextButton(
-                        onPressed: () => _changeFlow(_AuthFlow.signUp),
-                        child: const Text('Create an account'),
-                      ),
-                    ] else
-                      TextButton(
-                        onPressed: () => _changeFlow(_AuthFlow.signIn),
-                        child: const Text('Back to sign in'),
-                      ),
-                  ],
-                ),
+                  ).sthavyaFadeSlide(
+                    context,
+                    delay: const Duration(milliseconds: 60),
+                  ),
+                  const SizedBox(height: SthavyaSpacing.md),
+                  if (_flow == _AuthFlow.signIn) ...[
+                    TextButton(
+                      onPressed: () => _changeFlow(_AuthFlow.recoverPassword),
+                      child: const Text('Forgot password?'),
+                    ),
+                    OutlinedButton(
+                      onPressed: () => _changeFlow(_AuthFlow.signUp),
+                      child: const Text('Create an account'),
+                    ),
+                  ] else
+                    TextButton.icon(
+                      onPressed: () => _changeFlow(_AuthFlow.signIn),
+                      icon: const Icon(LucideIcons.arrowLeft, size: 16),
+                      label: const Text('Back to sign in'),
+                    ),
+                ],
               ),
             ),
           ),
@@ -218,29 +297,5 @@ class _AuthScreenState extends State<AuthScreen> {
       _flow = flow;
       _passwordController.clear();
     });
-  }
-}
-
-class _StatusText extends StatelessWidget {
-  const _StatusText({required this.message, this.isError = false});
-
-  final String message;
-  final bool isError;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(top: 16),
-      child: Text(
-        message,
-        key: Key(isError ? 'auth-error' : 'auth-notice'),
-        textAlign: TextAlign.center,
-        style: TextStyle(
-          color: isError
-              ? Theme.of(context).colorScheme.error
-              : Theme.of(context).colorScheme.primary,
-        ),
-      ),
-    );
   }
 }

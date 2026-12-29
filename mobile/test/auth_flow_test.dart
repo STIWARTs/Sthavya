@@ -18,6 +18,7 @@ void main() {
         SthavyaApp(
           authRepository: repository,
           listingDraftRepository: _FakeListingDraftRepository(),
+          useSystemFont: true,
         ),
       );
       await tester.pumpAndSettle();
@@ -110,6 +111,7 @@ void main() {
       SthavyaApp(
         authRepository: repository,
         listingDraftRepository: _FakeListingDraftRepository(),
+        useSystemFont: true,
       ),
     );
     await tester.pumpAndSettle();
@@ -138,6 +140,7 @@ void main() {
       SthavyaApp(
         authRepository: repository,
         listingDraftRepository: _FakeListingDraftRepository(),
+        useSystemFont: true,
       ),
     );
     await tester.pumpAndSettle();

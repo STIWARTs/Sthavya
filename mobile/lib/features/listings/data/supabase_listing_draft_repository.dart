@@ -18,10 +18,7 @@ class SupabaseListingDraftRepository implements ListingDraftRepository {
     final response = await _invoke(
       _function,
       method: HttpMethod.get,
-      queryParameters: {
-        'limit': limit.toString(),
-        'offset': offset.toString(),
-      },
+      queryParameters: {'limit': limit.toString(), 'offset': offset.toString()},
     );
     final data = _dataFrom(response.data);
     if (data is! List) {

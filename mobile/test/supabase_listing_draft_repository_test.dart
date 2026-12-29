@@ -28,9 +28,8 @@ void main() {
       httpClient.close();
     });
 
-    final page = await SupabaseListingDraftRepository(
-      supabaseClient,
-    ).listOwnerDrafts(limit: 3, offset: 7);
+    final page = await SupabaseListingDraftRepository(supabaseClient)
+        .listOwnerDrafts(limit: 3, offset: 7);
 
     expect(page.drafts, isEmpty);
     expect(page.nextOffset, isNull);
