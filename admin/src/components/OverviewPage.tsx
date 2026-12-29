@@ -167,7 +167,7 @@ export function OverviewPage({
             <span className="text-[13px] font-medium text-ink-700">
               {metric.label}
             </span>
-            <span className="mt-2 font-heading text-[32px] font-bold leading-9 text-blue-600 tabular-nums">
+            <span className="mt-2 font-heading text-[32px] font-bold leading-9 text-route tabular-nums">
               {loading ? "—" : metric.value}
             </span>
           </button>

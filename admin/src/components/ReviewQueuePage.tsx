@@ -380,11 +380,11 @@ export function ReviewQueuePage({
         />
       </header>
 
-      {/* Filter tabs with counts */}
+      {/* Underline tabs with BayLine active indicator */}
       <div
         role="tablist"
         aria-label="Filter submissions by status"
-        className="flex flex-wrap items-center gap-1.5"
+        className="flex flex-wrap items-center gap-6 border-b border-line"
       >
         {statusTabs.map((tab) => {
           const isSelected = statusFilter === tab.value;
@@ -395,16 +395,22 @@ export function ReviewQueuePage({
               role="tab"
               aria-selected={isSelected}
               onClick={() => setStatusFilter(tab.value)}
-              className={`inline-flex h-9 items-center gap-2 rounded-[8px] border px-3 text-sm font-medium transition ${
+              className={`relative inline-flex h-11 items-center gap-2 font-heading text-[16px] font-semibold transition ${
                 isSelected
-                  ? "border-blue-600 bg-blue-50 text-blue-600"
-                  : "border-line bg-surface text-ink-700 hover:bg-ground hover:text-ink-900"
+                  ? "text-ink-900"
+                  : "text-ink-500 hover:text-ink-900"
               }`}
             >
               <span>{tab.label}</span>
-              <span className="text-xs text-ink-500 tabular-nums">
+              <span className="font-sans text-xs font-medium text-ink-500 tabular-nums">
                 {tabCounts[tab.value]}
               </span>
+              {isSelected && (
+                <span
+                  aria-hidden="true"
+                  className="bay-line absolute bottom-0 left-1/2 -translate-x-1/2"
+                />
+              )}
             </button>
           );
         })}
