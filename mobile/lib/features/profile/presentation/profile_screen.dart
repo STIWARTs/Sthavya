@@ -2,6 +2,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sthavya_mobile/app/about_screen.dart';
 import 'package:sthavya_mobile/app/theme/sthavya_theme.dart';
+import 'package:sthavya_mobile/app/widgets/sthavya_avatar.dart';
 import 'package:sthavya_mobile/app/widgets/sthavya_widgets.dart';
 import 'package:sthavya_mobile/features/auth/domain/auth_account.dart';
 import 'package:sthavya_mobile/features/auth/presentation/auth_view_model.dart';
@@ -27,14 +28,6 @@ class ProfileScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = SthavyaTokens.of(context);
-    final initials = account.fullName
-        .trim()
-        .split(RegExp(r'\s+'))
-        .where((part) => part.isNotEmpty)
-        .take(2)
-        .map((part) => part[0].toUpperCase())
-        .join();
-
     final roleLine = account.accountType == AccountType.owner
         ? 'Owner account'
         : 'Driver account';
@@ -54,22 +47,13 @@ class ProfileScreen extends StatelessWidget {
         const SizedBox(height: SthavyaSpace.s6),
         // Identity block sits directly on canvas (no card).
         Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            Container(
-              width: 48,
-              height: 48,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: t.sunken,
-                shape: BoxShape.circle,
-              ),
-              child: Text(
-                initials.isEmpty ? 'U' : initials,
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  color: t.ink,
-                ),
-              ),
+            SthavyaAvatar(
+              key: const Key('profile-avatar'),
+              avatarKey: account.avatarKey,
+              seed: account.id,
+              radius: 28,
             ),
             const SizedBox(width: SthavyaSpace.s4),
             Expanded(

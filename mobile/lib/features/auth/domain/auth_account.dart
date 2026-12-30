@@ -13,12 +13,14 @@ class AuthAccount {
     required this.email,
     required this.fullName,
     required this.accountType,
+    this.avatarKey,
   });
 
   final String id;
   final String email;
   final String fullName;
   final AccountType accountType;
+  final String? avatarKey;
 }
 
 class AuthSessionUpdate {

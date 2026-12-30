@@ -237,6 +237,18 @@ class _FakeAuthRepository implements AuthRepository {
     );
   }
 
+  @override
+  Future<AuthAccount> enableOwnerMode() async {
+    const upgraded = AuthAccount(
+      id: 'demo-driver',
+      email: 'driver@example.test',
+      fullName: 'Demo Driver',
+      accountType: AccountType.owner,
+    );
+    _emit(const AuthSessionUpdate(account: upgraded));
+    return upgraded;
+  }
+
   void emitRecovery() {
     _emit(
       const AuthSessionUpdate(

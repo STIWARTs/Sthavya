@@ -3,6 +3,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:skeletonizer/skeletonizer.dart';
 import 'package:sthavya_mobile/app/theme/sthavya_theme.dart';
+import 'package:sthavya_mobile/app/widgets/sthavya_avatar.dart';
 import 'package:sthavya_mobile/app/widgets/sthavya_widgets.dart';
 import 'package:sthavya_mobile/features/bookings/domain/booking_models.dart';
 import 'package:sthavya_mobile/features/owner/data/owner_operations_repository.dart';
@@ -205,15 +206,33 @@ class _OwnerBookingsScreenState extends State<OwnerBookingsScreen> {
               _DetailSectionCard(
                 title: 'Driver details',
                 children: [
-                  _DetailRow(
-                    icon: LucideIcons.user,
-                    label: 'Name',
-                    value: driverLabel,
-                  ),
-                  _DetailRow(
-                    icon: LucideIcons.car,
-                    label: 'Vehicle type',
-                    value: _prettyVehicle(booking.vehicleType),
+                  Row(
+                    children: [
+                      SthavyaAvatar(
+                        avatarKey: booking.driverAvatarKey,
+                        seed: booking.driverEmail ?? booking.driverName ?? booking.id,
+                        radius: 24,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              driverLabel,
+                              style: Theme.of(ctx).textTheme.titleMedium,
+                            ),
+                            Text(
+                              _prettyVehicle(booking.vehicleType),
+                              style: Theme.of(ctx)
+                                  .textTheme
+                                  .bodySmall
+                                  ?.copyWith(color: t.inkMuted),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
                   if (phone != null && phone.isNotEmpty)
                     _DetailRow(
@@ -447,7 +466,6 @@ class _OwnerBookingCard extends StatelessWidget {
         : (booking.driverEmail?.trim().isNotEmpty ?? false)
             ? booking.driverEmail!.trim()
             : null;
-    final initial = driverName.substring(0, 1).toUpperCase();
 
     return SthavyaCard(
       key: Key('owner-booking-${booking.id}'),
@@ -502,17 +520,10 @@ class _OwnerBookingCard extends StatelessWidget {
             ),
             child: Row(
               children: [
-                CircleAvatar(
-                  radius: 16,
-                  backgroundColor: t.primaryFill.withValues(alpha: 0.12),
-                  child: Text(
-                    initial,
-                    style: TextStyle(
-                      color: t.primaryFill,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 13,
-                    ),
-                  ),
+                SthavyaAvatar(
+                  avatarKey: booking.driverAvatarKey,
+                  seed: booking.driverEmail ?? booking.driverName ?? booking.id,
+                  radius: 18,
                 ),
                 const SizedBox(width: 10),
                 Expanded(

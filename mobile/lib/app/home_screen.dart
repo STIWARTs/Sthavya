@@ -111,12 +111,22 @@ class _HomeScreenState extends State<HomeScreen> {
         isDriverMode: isDriverView,
         themeMode: widget.themeMode,
         onThemeModeChanged: widget.onThemeModeChanged,
-        onSwitchRole: isOwner
-            ? () => setState(() {
-                _driverMode = !_driverMode;
-                _selectedTab = 0;
-              })
-            : null,
+        onSwitchRole: () async {
+          if (isOwner) {
+            setState(() {
+              _driverMode = !_driverMode;
+              _selectedTab = 0;
+            });
+            return;
+          }
+          final upgraded = await widget.viewModel.enableOwnerMode();
+          if (upgraded && mounted) {
+            setState(() {
+              _driverMode = false;
+              _selectedTab = 0;
+            });
+          }
+        },
       ),
     );
   }
@@ -210,10 +220,6 @@ class _HomeScreenState extends State<HomeScreen> {
           child: OwnerListingsSection(
             fullName: widget.account.fullName,
             repository: widget.listingDraftRepository,
-            onSwitchToDriver: () => setState(() {
-              _driverMode = true;
-              _selectedTab = 0;
-            }),
           ),
         ),
       );

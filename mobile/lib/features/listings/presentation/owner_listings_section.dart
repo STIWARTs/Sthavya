@@ -12,14 +12,12 @@ class OwnerListingsSection extends StatefulWidget {
   const OwnerListingsSection({
     required this.fullName,
     required this.repository,
-    required this.onSwitchToDriver,
     this.compactHeader = false,
     super.key,
   });
 
   final String fullName;
   final ListingDraftRepository repository;
-  final VoidCallback onSwitchToDriver;
   final bool compactHeader;
 
   @override
@@ -80,13 +78,6 @@ class _OwnerListingsSectionState extends State<OwnerListingsSection> {
                     ],
                   ),
                 ),
-                if (!widget.compactHeader)
-                  OutlinedButton.icon(
-                    key: const Key('switch-account-mode'),
-                    onPressed: widget.onSwitchToDriver,
-                    icon: const Icon(LucideIcons.repeat, size: 16),
-                    label: const Text('Driver mode'),
-                  ),
               ],
             ).sthavyaFadeSlide(context),
             if (!widget.compactHeader) ...[
