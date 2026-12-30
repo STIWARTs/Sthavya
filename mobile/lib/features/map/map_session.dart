@@ -319,7 +319,43 @@ class MapSession extends ChangeNotifier {
     follow = true;
     final fix = await location.requestFix();
     if (fix == null) return;
-    focus(fix.latitude, fix.longitude, zoom: 16);
+    if (navigating) {
+      final active = activeRoute;
+      final snapped = (active != null && active.geometry.length >= 2)
+          ? snapToPolyline(fix.point, active.geometry)
+          : null;
+      final carPos = (snapped != null && snapped.distanceMeters <= 25)
+          ? snapped.point
+          : fix.point;
+      GeoPoint lookTarget = active?.geometry.last ?? carPos;
+      if (snapped != null && snapped.distanceMeters <= 25 && active != null) {
+        double acc = 0;
+        var from = snapped.point;
+        for (var i = snapped.segmentIndex + 1; i < active.geometry.length; i++) {
+          final next = active.geometry[i];
+          acc += haversineMeters(from, next);
+          lookTarget = next;
+          from = next;
+          if (acc >= 45) break;
+        }
+      }
+      final heading =
+          ((fix.speedMps ?? 0) > 1.5 && fix.heading != null)
+          ? fix.heading!
+          : (haversineMeters(carPos, lookTarget) > 1
+                ? bearingDegrees(carPos, lookTarget)
+                : cameraBearing);
+      cameraLat = carPos.latitude + (lookTarget.latitude - carPos.latitude) * 0.28;
+      cameraLng = carPos.longitude + (lookTarget.longitude - carPos.longitude) * 0.28;
+      cameraZoom = 18.4;
+      cameraTilt = 60;
+      cameraBearing = heading;
+      cameraFit = const [];
+      cameraToken++;
+      notifyListeners();
+      return;
+    }
+    focus(fix.latitude, fix.longitude, zoom: 16.5);
   }
 
   void noteUserGesture() {
@@ -476,8 +512,8 @@ class MapSession extends ChangeNotifier {
           startPoint.longitude + (lookTarget.longitude - startPoint.longitude) * 0.35;
       cameraLat = camLat;
       cameraLng = camLng;
-      cameraZoom = 17.2;
-      cameraTilt = 56;
+      cameraZoom = 18.4;
+      cameraTilt = 60;
       cameraBearing = initialBearing;
       cameraFit = const [];
     } else {
@@ -566,8 +602,8 @@ class MapSession extends ChangeNotifier {
                       : bearingDegrees(_previousFix!, fix.point)));
       cameraLat = carPos.latitude;
       cameraLng = carPos.longitude;
-      cameraZoom = 17.2;
-      cameraTilt = is3d ? 56 : 45;
+      cameraZoom = 18.4;
+      cameraTilt = is3d ? 60 : 45;
       cameraBearing = heading ?? cameraBearing;
       cameraFit = const [];
       cameraToken++;
