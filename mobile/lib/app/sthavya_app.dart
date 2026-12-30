@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sthavya_mobile/app/home_screen.dart';
 import 'package:sthavya_mobile/app/theme/sthavya_theme.dart';
 import 'package:sthavya_mobile/app/widgets/park_in_intro_screen.dart';
@@ -36,8 +37,10 @@ class SthavyaApp extends StatefulWidget {
 }
 
 class _SthavyaAppState extends State<SthavyaApp> {
+  static const String _themeModePrefsKey = 'sthavya.theme_mode';
+
   late final AuthViewModel _viewModel;
-  ThemeMode _themeMode = ThemeMode.system;
+  ThemeMode _themeMode = ThemeMode.light;
   late bool _showIntroOverlay = widget.showIntro;
   bool _introExiting = false;
 
@@ -45,10 +48,38 @@ class _SthavyaAppState extends State<SthavyaApp> {
   void initState() {
     super.initState();
     _viewModel = AuthViewModel(widget.authRepository)..initialize();
+    _loadThemeMode();
   }
 
-  void _setThemeMode(ThemeMode mode) {
+  Future<void> _loadThemeMode() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final saved = prefs.getString(_themeModePrefsKey);
+      if (!mounted || saved == null) return;
+      final restored = switch (saved) {
+        'dark' => ThemeMode.dark,
+        'light' => ThemeMode.light,
+        _ => ThemeMode.light,
+      };
+      if (restored != _themeMode) {
+        setState(() => _themeMode = restored);
+      }
+    } catch (_) {
+      // Keep default light theme if preferences are unavailable.
+    }
+  }
+
+  Future<void> _setThemeMode(ThemeMode mode) async {
     setState(() => _themeMode = mode);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        _themeModePrefsKey,
+        mode == ThemeMode.dark ? 'dark' : 'light',
+      );
+    } catch (_) {
+      // Ignore storage errors so UI toggle always remains responsive.
+    }
   }
 
   void _dismissIntro(bool disableAnimations) {

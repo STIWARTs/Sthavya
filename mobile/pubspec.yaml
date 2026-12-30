@@ -44,6 +44,7 @@ dependencies:
   geolocator: ^14.0.2
   shared_preferences: ^2.5.3
   http: ^1.6.0
+  video_player: ^2.14.1
 
 dev_dependencies:
   integration_test:
@@ -71,6 +72,7 @@ flutter:
     - assets/svg/
     - assets/images/
     - assets/map/
+    - assets/intro/
   fonts:
     - family: BarlowSemiCondensed
       fonts:
