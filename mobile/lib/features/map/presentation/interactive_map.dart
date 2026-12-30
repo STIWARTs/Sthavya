@@ -1,4 +1,4 @@
-import 'dart:math' show Point;
+import 'dart:math' show Point, cos, pi, sin;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -55,7 +55,7 @@ class _InteractiveMapState extends State<InteractiveMap> {
   MapLibreMapController? _controller;
   bool _styleReady = false;
   bool _pinImageReady = false;
-  bool _carImageReady = false;
+  bool _car3dReady = false;
   final Set<String> _plateImages = <String>{};
   bool _syncRunning = false;
   bool _syncDirty = false;
@@ -72,7 +72,7 @@ class _InteractiveMapState extends State<InteractiveMap> {
     if (_appliedStyle != null && _appliedStyle != style) {
       _styleReady = false;
       _pinImageReady = false;
-      _carImageReady = false;
+      _car3dReady = false;
       _plateImages.clear();
       _appliedStyle = style;
       _controller!.setStyle(style);
@@ -220,9 +220,9 @@ class _InteractiveMapState extends State<InteractiveMap> {
       ];
 
       final rawOrigin = fix?.point ?? widget.session.routeOrigin;
-      if (rawOrigin != null) {
+      if (rawOrigin != null && widget.session.navigating) {
         final snapped = snapToPolyline(rawOrigin, route.geometry);
-        if (widget.session.navigating && snapped.distanceMeters <= 25) {
+        if (snapped.distanceMeters <= 25) {
           snappedCarPoint = snapped.point;
           carOnRoad = true;
           if (snapped.segmentIndex + 1 < route.geometry.length) {
@@ -231,46 +231,7 @@ class _InteractiveMapState extends State<InteractiveMap> {
               route.geometry[snapped.segmentIndex + 1],
             );
           }
-        } else if (haversineMeters(rawOrigin, route.geometry.first) > 12) {
-          // Draw a subtle connector from the user's exact off-road location
-          // (e.g. unmapped residential lane) to the start of the mapped road.
-          final connector = [
-            LatLng(rawOrigin.latitude, rawOrigin.longitude),
-            pts.first,
-          ];
-          await controller.addLine(
-            LineOptions(
-              geometry: connector,
-              lineColor: '#FFFFFF',
-              lineWidth: 6.5,
-              lineOpacity: 0.75,
-              lineJoin: 'round',
-            ),
-          );
-          await controller.addLine(
-            LineOptions(
-              geometry: connector,
-              lineColor: '#1D5FE0',
-              lineWidth: 3.5,
-              lineOpacity: 0.65,
-              lineJoin: 'round',
-            ),
-          );
         }
-      }
-
-      // Connect route end to exact destination pin if OSRM snapped it slightly away.
-      final dest = widget.session.destination;
-      if (dest != null && haversineMeters(route.geometry.last, dest) > 12) {
-        await controller.addLine(
-          LineOptions(
-            geometry: [pts.last, LatLng(dest.latitude, dest.longitude)],
-            lineColor: '#1D5FE0',
-            lineWidth: 3.0,
-            lineOpacity: 0.6,
-            lineJoin: 'round',
-          ),
-        );
       }
 
       // Crisp 9dp white casing behind 5.5dp route blue line with rounded joins.
@@ -345,46 +306,38 @@ class _InteractiveMapState extends State<InteractiveMap> {
         : null;
 
     if (widget.session.navigating && carPoint != null) {
-      await _ensureCarImage(controller);
-      if (!mounted || !_styleReady) return;
       final carBearing = (carOnRoad && snappedCarBearing != null)
           ? ((fix?.speedMps ?? 0) > 1.5 && fix?.heading != null
                 ? fix!.heading!
                 : snappedCarBearing)
           : (fix?.heading ?? widget.session.cameraBearing);
-      await controller.addSymbol(
-        SymbolOptions(
-          geometry: LatLng(carPoint.latitude, carPoint.longitude),
-          iconImage: _carImageReady ? 'sthavya-car' : null,
-          iconSize: 1.25,
-          iconRotate: carBearing,
-          iconAnchor: 'center',
-        ),
-        {'id': 'user-car'},
-      );
+      await _sync3dCar(controller, carPoint, carBearing);
       if (!mounted || !_styleReady) return;
-    } else if (fix != null) {
-      final userLatLng = LatLng(fix.latitude, fix.longitude);
-      await controller.addCircle(
-        CircleOptions(
-          geometry: userLatLng,
-          circleRadius: 18,
-          circleColor: '#1D5FE0',
-          circleOpacity: 0.16,
-          circleStrokeWidth: 0,
-        ),
-      );
-      await controller.addCircle(
-        CircleOptions(
-          geometry: userLatLng,
-          circleRadius: 7,
-          circleColor: '#1D5FE0',
-          circleOpacity: 1.0,
-          circleStrokeColor: '#FFFFFF',
-          circleStrokeWidth: 3,
-        ),
-      );
-      if (!mounted || !_styleReady) return;
+    } else {
+      await _sync3dCar(controller, null, 0);
+      if (fix != null) {
+        final userLatLng = LatLng(fix.latitude, fix.longitude);
+        await controller.addCircle(
+          CircleOptions(
+            geometry: userLatLng,
+            circleRadius: 18,
+            circleColor: '#1D5FE0',
+            circleOpacity: 0.16,
+            circleStrokeWidth: 0,
+          ),
+        );
+        await controller.addCircle(
+          CircleOptions(
+            geometry: userLatLng,
+            circleRadius: 7,
+            circleColor: '#1D5FE0',
+            circleOpacity: 1.0,
+            circleStrokeColor: '#FFFFFF',
+            circleStrokeWidth: 3,
+          ),
+        );
+        if (!mounted || !_styleReady) return;
+      }
     }
   }
 
@@ -441,176 +394,114 @@ class _InteractiveMapState extends State<InteractiveMap> {
     widget.session.terrainNote = null;
   }
 
-  Future<void> _ensureCarImage(MapLibreMapController controller) async {
-    if (_carImageReady) return;
+  Future<void> _sync3dCar(
+    MapLibreMapController controller,
+    GeoPoint? center,
+    double bearingDeg,
+  ) async {
+    final geoJson = center == null
+        ? const <String, Object>{'type': 'FeatureCollection', 'features': []}
+        : _build3dCarGeoJson(center, bearingDeg);
     try {
-      final bytes = await _renderCarMarkerPng();
-      await controller.addImage('sthavya-car', bytes);
-      _carImageReady = true;
-    } catch (_) {}
+      if (!_car3dReady) {
+        try {
+          await controller.removeLayer('sthavya-3d-car-layer');
+        } catch (_) {}
+        try {
+          await controller.removeSource('sthavya-3d-car-src');
+        } catch (_) {}
+        await controller.addGeoJsonSource('sthavya-3d-car-src', geoJson);
+        await controller.addFillExtrusionLayer(
+          'sthavya-3d-car-src',
+          'sthavya-3d-car-layer',
+          const FillExtrusionLayerProperties(
+            fillExtrusionColor: ['get', 'color'],
+            fillExtrusionHeight: ['get', 'height'],
+            fillExtrusionBase: ['get', 'base'],
+            fillExtrusionOpacity: 0.98,
+          ),
+        );
+        _car3dReady = true;
+      } else {
+        await controller.setGeoJsonSource('sthavya-3d-car-src', geoJson);
+      }
+    } catch (e) {
+      debugPrint('sthavya 3d car layer error: $e');
+      _car3dReady = false;
+    }
   }
 
-  Future<Uint8List> _renderCarMarkerPng() async {
-    const size = 112.0;
-    final recorder = ui.PictureRecorder();
-    final canvas = Canvas(recorder, const Rect.fromLTWH(0, 0, size, size));
+  Map<String, Object> _build3dCarGeoJson(GeoPoint center, double bearingDeg) {
+    final rad = bearingDeg * pi / 180.0;
+    final cosB = cos(rad);
+    final sinB = sin(rad);
+    final cosLat = cos(center.latitude * pi / 180.0).abs().clamp(0.1, 1.0);
 
-    // Soft elevated 3D ground shadow (offset slightly down-right for depth)
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        const Rect.fromLTWH(31, 20, 52, 78),
-        const Radius.circular(20),
-      ),
-      Paint()
-        ..color = const Color(0x45000000)
-        ..maskFilter = const ui.MaskFilter.blur(ui.BlurStyle.normal, 5),
-    );
+    List<double> toLngLat(double rightM, double forwardM) {
+      final eastM = rightM * cosB + forwardM * sinB;
+      final northM = -rightM * sinB + forwardM * cosB;
+      return [
+        center.longitude + eastM / (111320.0 * cosLat),
+        center.latitude + northM / 111320.0,
+      ];
+    }
 
-    // Side mirrors
-    final mirrorPaint = Paint()..color = const Color(0xFFB91C1C);
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        const Rect.fromLTWH(20, 38, 9, 6),
-        const Radius.circular(3),
-      ),
-      mirrorPaint,
-    );
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        const Rect.fromLTWH(83, 38, 9, 6),
-        const Radius.circular(3),
-      ),
-      mirrorPaint,
-    );
-
-    // Crisp white outer halo ring
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        const Rect.fromLTWH(26, 12, 60, 84),
-        const Radius.circular(22),
-      ),
-      Paint()..color = Colors.white,
-    );
-
-    // Lower 3D skirt / dark red bevel base
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        const Rect.fromLTWH(30, 16, 52, 76),
-        const Radius.circular(18),
-      ),
-      Paint()..color = const Color(0xFF991B1B),
-    );
-
-    // Main sculpted red metallic body gradient
-    final bodyRect = const Rect.fromLTWH(30, 15, 52, 72);
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(bodyRect, const Radius.circular(17)),
-      Paint()
-        ..shader = ui.Gradient.linear(
-          const Offset(30, 15),
-          const Offset(82, 87),
-          const [
-            Color(0xFFEF4444),
-            Color(0xFFDC2626),
-            Color(0xFFB91C1C),
+    Map<String, Object> box({
+      required double minX,
+      required double maxX,
+      required double minY,
+      required double maxY,
+      required double base,
+      required double height,
+      required String color,
+    }) {
+      return {
+        'type': 'Feature',
+        'properties': {'base': base, 'height': height, 'color': color},
+        'geometry': {
+          'type': 'Polygon',
+          'coordinates': [
+            [
+              toLngLat(minX, minY),
+              toLngLat(maxX, minY),
+              toLngLat(maxX, maxY),
+              toLngLat(minX, maxY),
+              toLngLat(minX, minY),
+            ],
           ],
-          const [0.0, 0.55, 1.0],
-        ),
-    );
+        },
+      };
+    }
 
-    // Hood specular highlight
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        const Rect.fromLTWH(39, 19, 34, 10),
-        const Radius.circular(6),
-      ),
-      Paint()..color = const Color(0x38FFFFFF),
-    );
-
-    // Front dark tinted windshield
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        const Rect.fromLTWH(35, 31, 42, 16),
-        const Radius.circular(6),
-      ),
-      Paint()
-        ..shader = ui.Gradient.linear(
-          const Offset(35, 31),
-          const Offset(77, 47),
-          const [Color(0xFF334155), Color(0xFF0F172A)],
-        ),
-    );
-
-    // Windshield reflection streak
-    canvas.drawLine(
-      const Offset(40, 34),
-      const Offset(54, 44),
-      Paint()
-        ..color = const Color(0x40FFFFFF)
-        ..strokeWidth = 2.5
-        ..strokeCap = StrokeCap.round,
-    );
-
-    // Rear tinted window
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        const Rect.fromLTWH(37, 67, 38, 11),
-        const Radius.circular(5),
-      ),
-      Paint()..color = const Color(0xFF1E293B),
-    );
-
-    // Raised 3D roof panel
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        const Rect.fromLTWH(36, 46, 40, 22),
-        const Radius.circular(8),
-      ),
-      Paint()
-        ..shader = ui.Gradient.linear(
-          const Offset(36, 46),
-          const Offset(76, 68),
-          const [Color(0xFFF87171), Color(0xFFDC2626)],
-        ),
-    );
-
-    // Roof glossy rim highlight
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        const Rect.fromLTWH(39, 48, 34, 6),
-        const Radius.circular(4),
-      ),
-      Paint()..color = const Color(0x33FFFFFF),
-    );
-
-    // Bright front headlights
-    final lightPaint = Paint()..color = const Color(0xFFFEF08A);
-    canvas.drawOval(const Rect.fromLTWH(35, 16, 8, 5), lightPaint);
-    canvas.drawOval(const Rect.fromLTWH(69, 16, 8, 5), lightPaint);
-
-    // Rear taillights
-    final tailPaint = Paint()..color = const Color(0xFF7F1D1D);
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        const Rect.fromLTWH(35, 84, 9, 3),
-        const Radius.circular(2),
-      ),
-      tailPaint,
-    );
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        const Rect.fromLTWH(68, 84, 9, 3),
-        const Radius.circular(2),
-      ),
-      tailPaint,
-    );
-
-    final image = await recorder.endRecording().toImage(
-      size.toInt(),
-      size.toInt(),
-    );
-    final data = await image.toByteData(format: ui.ImageByteFormat.png);
-    return data!.buffer.asUint8List();
+    // True 3D extruded red sedan (X width, Y length, Z height in meters).
+    // Scaled ~2.4x real size so it reads crisply from the 3D chase camera at zoom 17.2.
+    return {
+      'type': 'FeatureCollection',
+      'features': [
+        // 4 dark wheels touching the road (Z: 0 -> 1.05m)
+        box(minX: -2.45, maxX: -1.95, minY: 1.5, maxY: 3.1, base: 0.0, height: 1.05, color: '#0F172A'),
+        box(minX: 1.95, maxX: 2.45, minY: 1.5, maxY: 3.1, base: 0.0, height: 1.05, color: '#0F172A'),
+        box(minX: -2.45, maxX: -1.95, minY: -3.1, maxY: -1.5, base: 0.0, height: 1.05, color: '#0F172A'),
+        box(minX: 1.95, maxX: 2.45, minY: -3.1, maxY: -1.5, base: 0.0, height: 1.05, color: '#0F172A'),
+        // Lower dark-red bumper/skirt (Z: 0.4 -> 1.0m)
+        box(minX: -2.18, maxX: 2.18, minY: -4.9, maxY: 4.9, base: 0.4, height: 1.0, color: '#991B1B'),
+        // Main glossy red chassis/hood/trunk (Z: 0.9 -> 2.15m)
+        box(minX: -2.25, maxX: 2.25, minY: -4.85, maxY: 4.85, base: 0.9, height: 2.15, color: '#DC2626'),
+        // Dark tinted side mirrors (Z: 2.0 -> 2.45m)
+        box(minX: -2.75, maxX: -2.15, minY: 0.8, maxY: 1.45, base: 2.0, height: 2.45, color: '#B91C1C'),
+        box(minX: 2.15, maxX: 2.75, minY: 0.8, maxY: 1.45, base: 2.0, height: 2.45, color: '#B91C1C'),
+        // Raised dark-tinted cabin / greenhouse (Z: 2.15 -> 3.45m)
+        box(minX: -1.85, maxX: 1.85, minY: -2.85, maxY: 2.05, base: 2.15, height: 3.45, color: '#1E293B'),
+        // Glossy red roof cap (Z: 3.42 -> 3.78m)
+        box(minX: -1.78, maxX: 1.78, minY: -2.45, maxY: 1.55, base: 3.42, height: 3.78, color: '#EF4444'),
+        // Bright front headlights (Z: 1.15 -> 1.75m)
+        box(minX: -1.95, maxX: -1.05, minY: 4.65, maxY: 5.02, base: 1.15, height: 1.75, color: '#FEF08A'),
+        box(minX: 1.05, maxX: 1.95, minY: 4.65, maxY: 5.02, base: 1.15, height: 1.75, color: '#FEF08A'),
+        // Rear crimson taillights (Z: 1.25 -> 1.82m)
+        box(minX: -1.95, maxX: -1.05, minY: -5.02, maxY: -4.65, base: 1.25, height: 1.82, color: '#7F1D1D'),
+        box(minX: 1.05, maxX: 1.95, minY: -5.02, maxY: -4.65, base: 1.25, height: 1.82, color: '#7F1D1D'),
+      ],
+    };
   }
 
   Future<void> _ensurePinImage(MapLibreMapController controller) async {
@@ -716,7 +607,7 @@ class _InteractiveMapState extends State<InteractiveMap> {
         onStyleLoadedCallback: () {
           _styleReady = true;
           _pinImageReady = false;
-          _carImageReady = false;
+          _car3dReady = false;
           _plateImages.clear();
           _annotationSig = '';
           _appliedStyle = session.styleUrl;
