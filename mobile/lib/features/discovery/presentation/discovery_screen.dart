@@ -455,7 +455,15 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
     final refPoint = fix?.point ?? active.geometry.first;
     final stepIdx = upcomingStepIndex(refPoint, active.steps);
     final step = active.steps.isNotEmpty ? active.steps[stepIdx] : null;
-    final remainingM = fix != null
+    final distToRoadM = fix != null
+        ? haversineMeters(fix.point, active.geometry.first)
+        : 0.0;
+    final offRoadAtStart =
+        fix != null &&
+        distanceToPolylineMeters(fix.point, active.geometry) > 35 &&
+        distToRoadM > 35 &&
+        distToRoadM <= 1000;
+    final remainingM = fix != null && !offRoadAtStart
         ? remainingPolylineMeters(fix.point, active.geometry)
         : active.distanceMeters;
     final remainingMins = ((remainingM / active.distanceMeters.clamp(1, double.infinity)) *
@@ -503,7 +511,9 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    step?.instruction ?? 'Follow the blue route',
+                    offRoadAtStart
+                        ? 'Head ${formatDistance(distToRoadM)} to nearest mapped road'
+                        : (step?.instruction ?? 'Follow the blue route'),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(
