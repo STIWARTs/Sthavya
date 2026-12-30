@@ -21,7 +21,6 @@ class DiscoveryScreen extends StatefulWidget {
     required this.repository,
     this.bookingRepository,
     this.isOwner = false,
-    this.onSwitchToOwner,
     this.errorBanner,
     this.noticeBanner,
     super.key,
@@ -31,7 +30,6 @@ class DiscoveryScreen extends StatefulWidget {
   final DiscoveryRepository repository;
   final BookingRepository? bookingRepository;
   final bool isOwner;
-  final VoidCallback? onSwitchToOwner;
   final String? errorBanner;
   final String? noticeBanner;
 
@@ -995,7 +993,7 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
                   children: [
                     for (final spot in const [
                       ('AIIMS Raipur', 21.2562, 81.5795),
-                      ('Magneto Mall', 21.2426, 81.6828),
+                      ('Magneto Mall', 21.2407, 81.6842),
                       ('Raipur Junction', 21.2569, 81.6299),
                       ('Pandri Market', 21.2584, 81.6512),
                       ('Telibandha', 21.2398, 81.6625),

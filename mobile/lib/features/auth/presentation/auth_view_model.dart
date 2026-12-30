@@ -88,15 +88,6 @@ class AuthViewModel extends ChangeNotifier {
     }
   }
 
-  Future<bool> enableOwnerMode() async {
-    var upgraded = false;
-    await _run(() async {
-      account = await _repository.enableOwnerMode();
-      upgraded = true;
-    });
-    return upgraded;
-  }
-
   void clearMessages() {
     errorMessage = null;
     noticeMessage = null;

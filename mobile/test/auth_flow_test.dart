@@ -61,16 +61,7 @@ void main() {
       );
       await tester.pageBack();
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('switch-account-mode')));
-      await tester.pumpAndSettle();
-      expect(find.text('Search'), findsWidgets);
-      await tester.tap(find.text('Profile'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('switch-account-mode')));
-      await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Profile'));
-      await tester.pumpAndSettle();
       await tester.tap(find.text('Sign out'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Sign out').last);
@@ -235,18 +226,6 @@ class _FakeAuthRepository implements AuthRepository {
         ),
       ),
     );
-  }
-
-  @override
-  Future<AuthAccount> enableOwnerMode() async {
-    const upgraded = AuthAccount(
-      id: 'demo-driver',
-      email: 'driver@example.test',
-      fullName: 'Demo Driver',
-      accountType: AccountType.owner,
-    );
-    _emit(const AuthSessionUpdate(account: upgraded));
-    return upgraded;
   }
 
   void emitRecovery() {

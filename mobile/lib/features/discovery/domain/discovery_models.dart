@@ -41,8 +41,8 @@ class DemoDestination {
     DemoDestination(
       id: 'magneto',
       label: 'Magneto Mall, Raipur',
-      latitude: 21.2392,
-      longitude: 81.6784,
+      latitude: 21.2407,
+      longitude: 81.6842,
     ),
   ];
 }
