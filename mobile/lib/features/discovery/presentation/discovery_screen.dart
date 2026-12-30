@@ -50,6 +50,7 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
   late final DiscoveryViewModel _viewModel;
   late final MapSession _mapSession;
   late final TextEditingController _searchController;
+  final FocusNode _searchFocus = FocusNode();
   final DraggableScrollableController _sheetController =
       DraggableScrollableController();
   double _sheetSize = 0.30;
@@ -64,12 +65,17 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
       text: _viewModel.query.destinationLabel,
     );
     _sheetController.addListener(_onSheetResize);
+    _searchFocus.addListener(_onSearchFocusChanged);
     if (sthavyaNativeMapEnabled) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _mapSession.location.requestFix();
         _runSearch();
       });
     }
+  }
+
+  void _onSearchFocusChanged() {
+    if (mounted) setState(() {});
   }
 
   @override
@@ -98,6 +104,9 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
       ..removeListener(_onSheetResize)
       ..dispose();
     _searchController.dispose();
+    _searchFocus
+      ..removeListener(_onSearchFocusChanged)
+      ..dispose();
     _mapSession.dispose();
     _viewModel.dispose();
     super.dispose();
@@ -238,7 +247,9 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
           id: listing.id,
           latitude: listing.approxLat,
           longitude: listing.approxLng,
-          label: formatRupees(listing.hourlyRatePaise),
+          label: listing.isAvailable
+              ? formatRupees(listing.hourlyRatePaise)
+              : 'Full',
           selected: listing.id == selected?.id && !_mapSession.showDemoSheet,
         ),
     ];
@@ -246,7 +257,7 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
     final active = _mapSession.activeRoute;
     final screenH = MediaQuery.sizeOf(context).height;
     final sheetPx = (screenH * _sheetSize).clamp(0.0, screenH * 0.65);
-    final showMapControls = _sheetSize < 0.56;
+    final showMapControls = _sheetSize < 0.45 && (screenH - sheetPx) > 400;
 
     return Stack(
       key: const Key('discovery-map-view'),
@@ -256,18 +267,17 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
           child: InteractiveMap(
             session: _mapSession,
             pins: pins,
-            onMapInteract: _collapseSheet,
+            onMapInteract: () {
+              _searchFocus.unfocus();
+              _mapSession.clearSuggestions();
+              _collapseSheet();
+            },
+            onMapLongPress: _handleMapPinDrop,
             onPinTap: (id) {
+              _searchFocus.unfocus();
+              _mapSession.clearSuggestions();
               if (id == 'demo-civil-lines') {
                 _mapSession.openDemoSheet();
-                _mapSession.destination = const GeoPoint(
-                  DemoParkingPreview.latitude,
-                  DemoParkingPreview.longitude,
-                );
-                _mapSession.destinationLabel = DemoParkingPreview.title;
-                if (_mapSession.location.fix != null) {
-                  _mapSession.calculateRoute();
-                }
                 _expandSheet(0.42);
                 return;
               }
@@ -283,16 +293,21 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
                   tapped.approxLng,
                 );
                 _mapSession.destinationLabel = tapped.title;
-                if (_mapSession.location.fix != null) {
-                  _mapSession.calculateRoute();
-                }
+                // Preserve current zoom when tapping a bay (no forced zoom-out).
+                _mapSession.focus(
+                  tapped.approxLat,
+                  tapped.approxLng,
+                  zoom: _mapSession.cameraZoom < 15.5
+                      ? 15.5
+                      : _mapSession.cameraZoom,
+                );
               }
               _expandSheet(0.42);
             },
           ),
         ),
 
-        // Floating trip pill (top)
+        // Top area: Turn-by-turn banner while navigating, or floating search pill + chips
         Positioned(
           top: 0,
           left: 0,
@@ -306,7 +321,15 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
                 SthavyaSpace.s4,
                 0,
               ),
-              child: _buildTripPill(context, query, floating: true),
+              child: _mapSession.navigating && active != null
+                  ? _buildNavigationBanner(context, active)
+                  : Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        _buildTripPill(context, query, floating: true),
+                        _buildInlineSuggestions(context),
+                      ],
+                    ),
             ),
           ),
         ),
@@ -320,7 +343,36 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
             child: AnimatedOpacity(
               opacity: showMapControls ? 1.0 : 0.0,
               duration: const Duration(milliseconds: 160),
-              child: MapTopRightControls(session: _mapSession),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  MapTopRightControls(session: _mapSession),
+                  if (!_mapSession.navigating && selected != null) ...[
+                    const SizedBox(height: 10),
+                    FloatingActionButton.small(
+                      key: const Key('map-navigate-button'),
+                      heroTag: 'map-navigate-fab',
+                      tooltip: 'Navigate in 3D',
+                      backgroundColor: SthavyaColors.primary,
+                      foregroundColor: Colors.white,
+                      elevation: 4,
+                      onPressed: _mapSession.routeLoading
+                          ? null
+                          : () => _startNavToBay(query, selected!),
+                      child: _mapSession.routeLoading
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : const Icon(LucideIcons.navigation, size: 20),
+                    ),
+                  ],
+                ],
+              ),
             ),
           ),
         ),
@@ -331,185 +383,667 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
     );
   }
 
-  /// Signature 2-row floating trip pill (section 7.1).
+  Future<void> _startNavToBay(
+    DiscoveryQuery query,
+    DiscoveryListing target,
+  ) async {
+    _searchFocus.unfocus();
+    _mapSession.clearSuggestions();
+    _mapSession.closeDemoSheet();
+    _viewModel.selectListing(target.id);
+    _mapSession.destination = GeoPoint(target.approxLat, target.approxLng);
+    _mapSession.destinationLabel = target.title;
+    _collapseSheet();
+    await _mapSession.startNavigation(
+      fallbackOrigin: GeoPoint(query.latitude, query.longitude),
+    );
+    if (!mounted) return;
+    if (_mapSession.navMessage case final msg?) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(msg)),
+      );
+    }
+  }
+
+  Widget _buildNavigationBanner(
+    BuildContext context,
+    RouteAlternative active,
+  ) {
+    final fix = _mapSession.location.fix;
+    final refPoint = fix?.point ?? active.geometry.first;
+    final stepIdx = upcomingStepIndex(refPoint, active.steps);
+    final step = active.steps.isNotEmpty ? active.steps[stepIdx] : null;
+    final remainingM = fix != null &&
+            _mapSession.destination != null &&
+            haversineMeters(fix.point, _mapSession.destination!) <= 50000
+        ? remainingPolylineMeters(fix.point, active.geometry)
+        : active.distanceMeters;
+    final remainingMins = ((remainingM / active.distanceMeters.clamp(1, double.infinity)) *
+            active.durationSeconds /
+            60)
+        .round()
+        .clamp(1, 999);
+
+    IconData turnIcon = LucideIcons.arrowUp;
+    final mod = (step?.modifier ?? '').toLowerCase();
+    final type = (step?.type ?? '').toLowerCase();
+    if (type == 'arrive') {
+      turnIcon = LucideIcons.flag;
+    } else if (mod.contains('left')) {
+      turnIcon = LucideIcons.cornerUpLeft;
+    } else if (mod.contains('right')) {
+      turnIcon = LucideIcons.cornerUpRight;
+    }
+
+    final t = SthavyaTokens.of(context);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: t.surface,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: t.line),
+        boxShadow: SthavyaShadow.float,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+        child: Row(
+          children: [
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: t.route,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Icon(turnIcon, color: Colors.white, size: 24),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    step?.instruction ?? 'Follow the blue route',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      color: t.ink,
+                      height: 1.2,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    '$remainingMins min · ${formatDistance(remainingM)} to ${_mapSession.destinationLabel ?? 'parking'}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: SthavyaTheme.tabular(
+                      Theme.of(context).textTheme.bodySmall ??
+                          const TextStyle(),
+                    ).copyWith(color: t.inkSoft),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _handleMapPinDrop(GeoPoint point) async {
+    _searchFocus.unfocus();
+    _mapSession.clearSuggestions();
+    _mapSession.closeDemoSheet();
+    _mapSession.selectedPoint = point;
+    _mapSession.destination = point;
+    _searchController.text = 'Finding address...';
+    setState(() {});
+
+    // Search parking around the exact dropped pin immediately.
+    final fallbackLabel =
+        'Pin (${point.latitude.toStringAsFixed(4)}, ${point.longitude.toStringAsFixed(4)})';
+    _viewModel.selectPlace(fallbackLabel, point.latitude, point.longitude);
+    _runSearch();
+    _expandSheet(0.36);
+
+    await _mapSession.selectMapPoint(point);
+    if (!mounted) return;
+    final resolved = _mapSession.selectedAddress?.trim();
+    final finalLabel = (resolved != null && resolved.isNotEmpty)
+        ? resolved
+        : fallbackLabel;
+    _searchController.text = finalLabel;
+    _viewModel.selectPlace(finalLabel, point.latitude, point.longitude);
+    setState(() {});
+  }
+
+  /// Standalone Google Maps-style search bar + detached floating filter chips.
   Widget _buildTripPill(
     BuildContext context,
     DiscoveryQuery query, {
     required bool floating,
   }) {
     final t = SthavyaTokens.of(context);
-    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
-    final compactVehicle = textScale > 1.15;
-    final vehicleLabel =
-        _vehicleOptions[query.vehicleType] ?? query.vehicleType;
+    final vehicleLabel = query.vehicleType == 'TWO_WHEELER'
+        ? '2-wheeler'
+        : '4-wheeler';
     final hasDest = _searchController.text.trim().isNotEmpty;
+    final isFocused = _searchFocus.hasFocus;
+    final picks = _nearestAndCheapest(query);
 
-    final content = Material(
+    final searchPill = Material(
       color: t.surface,
-      borderRadius: BorderRadius.circular(SthavyaRadius.surface),
+      borderRadius: BorderRadius.circular(28),
       clipBehavior: Clip.antiAlias,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(28),
+          border: Border.all(
+            color: isFocused ? t.route : t.line,
+            width: isFocused ? 1.5 : 1,
+          ),
+        ),
+        child: SizedBox(
+          height: 52,
+          child: Row(
+            children: [
+              // App logo replacing search icon
+              const Padding(
+                padding: EdgeInsets.only(left: 14, right: 10),
+                child: SthavyaBrandMark(size: 24),
+              ),
+              Expanded(
+                child: TextField(
+                  key: const Key('driver-inline-search'),
+                  controller: _searchController,
+                  focusNode: _searchFocus,
+                  textInputAction: TextInputAction.search,
+                  style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                    color: t.ink,
+                    fontWeight: FontWeight.w500,
+                  ),
+                  decoration: InputDecoration(
+                    hintText: 'Search area, mall, hospital...',
+                    hintStyle: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                      color: t.inkMuted,
+                      fontWeight: FontWeight.w400,
+                    ),
+                    filled: false,
+                    fillColor: Colors.transparent,
+                    border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    errorBorder: InputBorder.none,
+                    disabledBorder: InputBorder.none,
+                    focusedErrorBorder: InputBorder.none,
+                    isDense: true,
+                    contentPadding: const EdgeInsets.symmetric(vertical: 14),
+                  ),
+                  onChanged: (value) {
+                    setState(() {});
+                    if (value.trim().isEmpty) {
+                      _mapSession.clearSuggestions();
+                    } else {
+                      _mapSession.onSearchChanged(value);
+                    }
+                  },
+                  onSubmitted: (value) {
+                    if (_mapSession.suggestions.isNotEmpty) {
+                      _selectInlinePlace(_mapSession.suggestions.first);
+                    } else if (value.trim().isNotEmpty) {
+                      _mapSession.onSearchChanged(value);
+                    }
+                  },
+                ),
+              ),
+              if (_mapSession.suggestionsLoading)
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 10),
+                  child: SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                )
+              else if (hasDest)
+                Semantics(
+                  button: true,
+                  label: 'Clear destination',
+                  child: IconButton(
+                    tooltip: 'Clear',
+                    icon: Icon(LucideIcons.x, size: 18, color: t.inkSoft),
+                    onPressed: () {
+                      _searchController.clear();
+                      _mapSession.clearSuggestions();
+                      _mapSession.clearPinnedLocation();
+                      setState(() {});
+                    },
+                  ),
+                )
+              else
+                Semantics(
+                  button: true,
+                  label: 'Voice search',
+                  child: IconButton(
+                    key: const Key('driver-mic-button'),
+                    tooltip: 'Voice search',
+                    icon: Icon(LucideIcons.mic, size: 19, color: t.inkSoft),
+                    onPressed: () {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                            'Voice search is coming soon — type a place or long-press the map to drop a pin.',
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              Container(width: 1, height: 22, color: t.line),
+              // Filter button placed right of mic / clear
+              Semantics(
+                button: true,
+                label: 'Filters',
+                child: SizedBox(
+                  width: 46,
+                  height: 52,
+                  child: InkWell(
+                    key: const Key('driver-filter-button'),
+                    borderRadius: const BorderRadius.horizontal(
+                      right: Radius.circular(28),
+                    ),
+                    onTap: () => _openTripEditor(context),
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        Icon(
+                          LucideIcons.slidersHorizontal,
+                          size: 18,
+                          color: t.ink,
+                        ),
+                        if (query.activeFilterCount > 0)
+                          Positioned(
+                            top: 13,
+                            right: 11,
+                            child: Container(
+                              width: 8,
+                              height: 8,
+                              decoration: BoxDecoration(
+                                color: t.kerb,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    final wrappedPill = floating
+        ? DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(28),
+              boxShadow: SthavyaShadow.float,
+            ),
+            child: searchPill,
+          )
+        : searchPill;
+
+    final chips = SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      clipBehavior: Clip.none,
+      child: Row(
         children: [
-          // Row 1: Search icon + destination + clear / DEMO stamp
-          InkWell(
+          _FloatingMapChip(
+            icon: LucideIcons.clock,
+            label: formatIstWindow(query.startAt, query.endAt),
             onTap: () => _openTripEditor(context),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 48),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 14),
+          ),
+          const SizedBox(width: 8),
+          _FloatingMapChip(
+            key: const Key('discovery-vehicle'),
+            icon: query.vehicleType == 'TWO_WHEELER'
+                ? LucideIcons.bike
+                : LucideIcons.car,
+            label: vehicleLabel,
+            onTap: () => _openTripEditor(context),
+          ),
+          const SizedBox(width: 8),
+          _FloatingMapChip(
+            icon: LucideIcons.umbrella,
+            label: 'Covered',
+            selected: query.parkingType == 'COVERED',
+            onTap: () {
+              final next = query.parkingType == 'COVERED' ? null : 'COVERED';
+              _viewModel.updateFilters(parkingType: () => next);
+              _runSearch();
+            },
+          ),
+          if (picks != null) ...[
+            const SizedBox(width: 8),
+            _FloatingMapChip(
+              icon: LucideIcons.navigation,
+              label: 'Nearest · ${formatRupees(picks.nearest.hourlyRatePaise)}',
+              accent: SthavyaColors.success,
+              onTap: () => _jumpToListing(picks.nearest),
+            ),
+            const SizedBox(width: 8),
+            _FloatingMapChip(
+              icon: LucideIcons.badgeIndianRupee,
+              label:
+                  'Cheapest · ${formatRupees(picks.cheapest.hourlyRatePaise)}',
+              accent: SthavyaColors.primary,
+              onTap: () => _jumpToListing(picks.cheapest),
+            ),
+          ],
+        ],
+      ),
+    );
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        wrappedPill,
+        if (!isFocused) ...[
+          const SizedBox(height: 8),
+          chips,
+        ],
+      ],
+    );
+  }
+
+  ({GeoPoint point, bool isGps}) _referenceOrigin(DiscoveryQuery query) {
+    final queryPoint = GeoPoint(query.latitude, query.longitude);
+    final hasExplicitSearch = _searchController.text.trim().isNotEmpty;
+    if (hasExplicitSearch) {
+      return (point: queryPoint, isGps: false);
+    }
+    final fix = _mapSession.location.fix;
+    if (fix != null && haversineMeters(fix.point, queryPoint) <= 50000) {
+      return (point: fix.point, isGps: true);
+    }
+    return (point: queryPoint, isGps: false);
+  }
+
+  ({
+    DiscoveryListing nearest,
+    double nearestDistM,
+    DiscoveryListing cheapest,
+    double cheapestDistM,
+    bool isGps,
+  })?
+  _nearestAndCheapest(DiscoveryQuery query) {
+    final results = _viewModel.results;
+    if (results.isEmpty) return null;
+    final availablePool = results.where((l) => l.isAvailable).toList();
+    final pool = availablePool.isNotEmpty ? availablePool : results;
+    final ref = _referenceOrigin(query);
+    final origin = ref.point;
+    var nearest = pool.first;
+    var nearestDist = haversineMeters(
+      origin,
+      GeoPoint(nearest.approxLat, nearest.approxLng),
+    );
+    var cheapest = pool.first;
+    var cheapestDist = nearestDist;
+    for (final candidate in pool.skip(1)) {
+      final d = haversineMeters(
+        origin,
+        GeoPoint(candidate.approxLat, candidate.approxLng),
+      );
+      if (d < nearestDist) {
+        nearest = candidate;
+        nearestDist = d;
+      }
+      if (candidate.hourlyRatePaise < cheapest.hourlyRatePaise ||
+          (candidate.hourlyRatePaise == cheapest.hourlyRatePaise &&
+              d < cheapestDist)) {
+        cheapest = candidate;
+        cheapestDist = d;
+      }
+    }
+    return (
+      nearest: nearest,
+      nearestDistM: nearestDist,
+      cheapest: cheapest,
+      cheapestDistM: cheapestDist,
+      isGps: ref.isGps,
+    );
+  }
+
+  void _jumpToListing(DiscoveryListing listing) {
+    _searchFocus.unfocus();
+    _mapSession.clearSuggestions();
+    _mapSession.closeDemoSheet();
+    _viewModel.selectListing(listing.id);
+    _mapSession.destination = GeoPoint(listing.approxLat, listing.approxLng);
+    _mapSession.destinationLabel = listing.title;
+    _mapSession.focus(
+      listing.approxLat,
+      listing.approxLng,
+      zoom: _mapSession.cameraZoom < 15.5 ? 15.5 : _mapSession.cameraZoom,
+    );
+    _expandSheet(0.42);
+    setState(() {});
+  }
+
+  Widget _buildInlineSuggestions(BuildContext context) {
+    final t = SthavyaTokens.of(context);
+    final isFocused = _searchFocus.hasFocus;
+    final typed = _searchController.text.trim().toLowerCase();
+    final suggestions = _mapSession.suggestions;
+    if (!isFocused && suggestions.isEmpty) {
+      return const SizedBox.shrink();
+    }
+
+    final query = _viewModel.query;
+    final picks = _nearestAndCheapest(query);
+    final origin = _referenceOrigin(query).point;
+    final matchingBays = typed.isEmpty
+        ? const <DiscoveryListing>[]
+        : _viewModel.results
+              .where(
+                (l) =>
+                    l.title.toLowerCase().contains(typed) ||
+                    l.locality.toLowerCase().contains(typed),
+              )
+              .take(3)
+              .toList();
+
+    return Container(
+      margin: const EdgeInsets.only(top: 6),
+      constraints: const BoxConstraints(maxHeight: 340),
+      decoration: BoxDecoration(
+        color: t.surface,
+        borderRadius: BorderRadius.circular(SthavyaRadius.card),
+        border: Border.all(color: t.line),
+        boxShadow: SthavyaShadow.float,
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // Direct Nearest & Cheapest quick picks
+            if (picks != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(10, 10, 10, 8),
                 child: Row(
                   children: [
-                    Icon(LucideIcons.search, size: 18, color: t.inkMuted),
-                    const SizedBox(width: 10),
                     Expanded(
-                      child: Text(
-                        hasDest
-                            ? _searchController.text
-                            : 'Where are you parking?',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                          color: hasDest ? t.ink : t.inkMuted,
-                          fontWeight:
-                              hasDest ? FontWeight.w500 : FontWeight.w400,
-                        ),
+                      child: _QuickPickCard(
+                        icon: LucideIcons.navigation,
+                        badge: 'Nearest',
+                        title: formatRupees(picks.nearest.hourlyRatePaise),
+                        subtitle:
+                            '${formatDistance(picks.nearestDistM)} · ${picks.nearest.locality.replaceAll(', Raipur', '')}',
+                        accent: SthavyaColors.success,
+                        accentSoft: SthavyaColors.successSoft,
+                        onTap: () => _jumpToListing(picks.nearest),
                       ),
                     ),
-                    if (hasDest)
-                      Semantics(
-                        button: true,
-                        label: 'Clear destination',
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(24),
-                          onTap: () {
-                            _searchController.clear();
-                            _mapSession.showRecentSuggestions();
-                            setState(() {});
-                          },
-                          child: Padding(
-                            padding: const EdgeInsets.all(8),
-                            child: Icon(
-                              LucideIcons.x,
-                              size: 16,
-                              color: t.inkMuted,
-                            ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _QuickPickCard(
+                        icon: LucideIcons.badgeIndianRupee,
+                        badge: 'Cheapest',
+                        title: formatRupees(picks.cheapest.hourlyRatePaise),
+                        subtitle:
+                            '${formatDistance(picks.cheapestDistM)} · ${picks.cheapest.locality.replaceAll(', Raipur', '')}',
+                        accent: SthavyaColors.primary,
+                        accentSoft: SthavyaColors.primarySoft,
+                        onTap: () => _jumpToListing(picks.cheapest),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            if (matchingBays.isNotEmpty) ...[
+              Divider(height: 1, color: t.line),
+              for (final bay in matchingBays)
+                ListTile(
+                  dense: true,
+                  leading: Container(
+                    padding: const EdgeInsets.all(6),
+                    decoration: BoxDecoration(
+                      color: SthavyaColors.primarySoft,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: const Icon(
+                      LucideIcons.parkingSquare,
+                      size: 16,
+                      color: SthavyaColors.primary,
+                    ),
+                  ),
+                  title: Text(
+                    bay.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                      color: t.ink,
+                    ),
+                  ),
+                  subtitle: Text(
+                    '${formatRupees(bay.hourlyRatePaise)}/hr · ${formatDistance(haversineMeters(origin, GeoPoint(bay.approxLat, bay.approxLng)))}',
+                    style: SthavyaTheme.tabular(
+                      Theme.of(context).textTheme.bodySmall ??
+                          const TextStyle(),
+                    ),
+                  ),
+                  onTap: () => _jumpToListing(bay),
+                ),
+            ],
+            if (suggestions.isNotEmpty) ...[
+              Divider(height: 1, color: t.line),
+              for (var i = 0; i < suggestions.length; i++) ...[
+                if (i > 0) Divider(height: 1, color: t.line),
+                ListTile(
+                  dense: true,
+                  leading: const Icon(
+                    LucideIcons.mapPin,
+                    size: 16,
+                    color: SthavyaColors.primary,
+                  ),
+                  title: Text(
+                    suggestions[i].label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      fontWeight: FontWeight.w500,
+                      color: t.ink,
+                    ),
+                  ),
+                  subtitle:
+                      suggestions[i].subtitle == null ||
+                          suggestions[i].subtitle!.isEmpty
+                      ? null
+                      : Text(
+                          suggestions[i].subtitle!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                  onTap: () => _selectInlinePlace(suggestions[i]),
+                ),
+              ],
+            ] else if (typed.isEmpty) ...[
+              Divider(height: 1, color: t.line),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+                child: Text(
+                  'Popular spots in Raipur',
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                    color: t.inkMuted,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(10, 2, 10, 10),
+                child: Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final spot in const [
+                      ('AIIMS Raipur', 21.2562, 81.5795),
+                      ('Magneto Mall', 21.2426, 81.6828),
+                      ('Raipur Junction', 21.2569, 81.6299),
+                      ('Pandri Market', 21.2584, 81.6512),
+                      ('Telibandha', 21.2398, 81.6625),
+                    ])
+                      ActionChip(
+                        avatar: Icon(
+                          LucideIcons.mapPin,
+                          size: 13,
+                          color: t.inkSoft,
+                        ),
+                        label: Text(spot.$1),
+                        onPressed: () => _selectInlinePlace(
+                          PlaceSuggestion(
+                            label: spot.$1,
+                            subtitle: 'Raipur',
+                            latitude: spot.$2,
+                            longitude: spot.$3,
+                            source: PlaceSource.savedDemo,
                           ),
                         ),
                       ),
                   ],
                 ),
               ),
-            ),
-          ),
-          Divider(height: 1, color: t.line),
-          // Row 2: When | Vehicle | Filters
-          SizedBox(
-            height: 44,
-            child: Row(
-              children: [
-                Expanded(
-                  child: InkWell(
-                    onTap: () => _openTripEditor(context),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 14),
-                      child: Row(
-                        children: [
-                          Icon(
-                            LucideIcons.clock,
-                            size: 16,
-                            color: t.inkMuted,
-                          ),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: Text(
-                              formatIstWindow(query.startAt, query.endAt),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: SthavyaTheme.tabular(
-                                Theme.of(context).textTheme.bodySmall
-                                        ?.copyWith(color: t.ink) ??
-                                    const TextStyle(),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
+            ] else if (_mapSession.suggestionsError != null) ...[
+              Divider(height: 1, color: t.line),
+              Padding(
+                padding: const EdgeInsets.all(SthavyaSpace.s4),
+                child: Text(
+                  _mapSession.suggestionsError!,
+                  style: Theme.of(context).textTheme.bodySmall,
                 ),
-                Container(width: 1, height: 22, color: t.line),
-                InkWell(
-                  key: const Key('discovery-vehicle'),
-                  onTap: () => _openTripEditor(context),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(LucideIcons.car, size: 16, color: t.inkMuted),
-                        if (!compactVehicle) ...[
-                          const SizedBox(width: 6),
-                          Text(
-                            vehicleLabel,
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(color: t.ink),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ),
-                Container(width: 1, height: 22, color: t.line),
-                Semantics(
-                  button: true,
-                  label: 'Filters',
-                  child: InkWell(
-                    onTap: () => _openTripEditor(context),
-                    child: SizedBox(
-                      width: 48,
-                      height: 44,
-                      child: Stack(
-                        alignment: Alignment.center,
-                        children: [
-                          Icon(
-                            LucideIcons.slidersHorizontal,
-                            size: 16,
-                            color: t.ink,
-                          ),
-                          if (query.activeFilterCount > 0)
-                            Positioned(
-                              top: 10,
-                              right: 11,
-                              child: Container(
-                                width: 8,
-                                height: 8,
-                                decoration: BoxDecoration(
-                                  color: t.kerb,
-                                  shape: BoxShape.circle,
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
+              ),
+            ],
+          ],
+        ),
       ),
     );
+  }
 
-    if (!floating) return content;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(SthavyaRadius.surface),
-        boxShadow: SthavyaShadow.float,
-      ),
-      child: content,
-    );
+  void _selectInlinePlace(PlaceSuggestion place) {
+    _searchFocus.unfocus();
+    _searchController.text = place.label;
+    _viewModel.selectPlace(place.label, place.latitude, place.longitude);
+    _mapSession.selectSuggestion(place);
+    _runSearch();
+    _expandSheet(0.36);
+    setState(() {});
   }
 
   Widget _buildBottomSheet(
@@ -674,14 +1208,36 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
 
     // Selected confirmed bay from search results
     if (!_mapSession.showDemoSheet && _viewModel.hasSearched && selected != null) {
-      final fix = _mapSession.location.fix;
-      final distM = fix == null
-          ? null
-          : haversineMeters(
-              fix.point,
-              GeoPoint(selected.approxLat, selected.approxLng),
-            );
+      final ref = _referenceOrigin(query);
+      final selectedOrigin = ref.point;
+      final distM = haversineMeters(
+        selectedOrigin,
+        GeoPoint(selected.approxLat, selected.approxLng),
+      );
+
+      final picks = _nearestAndCheapest(query);
+      final nearest = picks?.nearest ?? selected;
+      final nearestDistM = picks?.nearestDistM ?? distM;
+      final cheapest = picks?.cheapest ?? selected;
+      final cheapestDistM = picks?.cheapestDistM ?? distM;
+
+      final priceDiffPaise = selected.hourlyRatePaise - nearest.hourlyRatePaise;
+      final isNearest = selected.id == nearest.id;
+      final diffRupees = (priceDiffPaise.abs() / 100).round();
+      final originLabel = ref.isGps ? 'from you' : 'from selected location';
+      final comparisonText = isNearest
+          ? 'Nearest parking (${formatDistance(distM)} $originLabel)'
+          : priceDiffPaise == 0
+          ? '${formatDistance(distM)} $originLabel · Same price as nearest (${formatDistance(nearestDistM)})'
+          : priceDiffPaise > 0
+          ? '${formatDistance(distM)} $originLabel · +₹$diffRupees/hr vs nearest (${formatDistance(nearestDistM)})'
+          : '${formatDistance(distM)} $originLabel · ₹$diffRupees/hr cheaper than nearest (${formatDistance(nearestDistM)})';
+
       final durationLabel = formatDurationLabel(query.startAt, query.endAt);
+      final freeAtText = selected.occupiedUntil != null
+          ? formatIstClock(selected.occupiedUntil!)
+          : null;
+      final t = SthavyaTokens.of(context);
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -699,6 +1255,123 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
                 child: const Text('List'),
               ),
             ],
+          ),
+          if (!selected.isAvailable) ...[
+            const SizedBox(height: 6),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFEE2E2),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Row(
+                children: [
+                  const Icon(
+                    LucideIcons.clock,
+                    size: 14,
+                    color: Color(0xFF991B1B),
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      freeAtText != null
+                          ? 'Already occupied · Free at $freeAtText'
+                          : 'Already occupied for this time',
+                      style: SthavyaTheme.tabular(
+                        Theme.of(context).textTheme.bodySmall ??
+                            const TextStyle(),
+                      ).copyWith(
+                        color: const Color(0xFF991B1B),
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+          const SizedBox(height: 6),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                ActionChip(
+                  avatar: const Icon(
+                    LucideIcons.navigation,
+                    size: 13,
+                    color: SthavyaColors.success,
+                  ),
+                  label: Text(
+                    'Nearest · ${formatRupees(nearest.hourlyRatePaise)} · ${formatDistance(nearestDistM)}',
+                    style: SthavyaTheme.tabular(
+                      Theme.of(context).textTheme.labelMedium ??
+                          const TextStyle(),
+                    ),
+                  ),
+                  backgroundColor: selected.id == nearest.id
+                      ? SthavyaColors.successSoft
+                      : null,
+                  onPressed: () => _jumpToListing(nearest),
+                ),
+                const SizedBox(width: 8),
+                ActionChip(
+                  avatar: const Icon(
+                    LucideIcons.badgeIndianRupee,
+                    size: 13,
+                    color: SthavyaColors.primary,
+                  ),
+                  label: Text(
+                    'Cheapest · ${formatRupees(cheapest.hourlyRatePaise)} · ${formatDistance(cheapestDistM)}',
+                    style: SthavyaTheme.tabular(
+                      Theme.of(context).textTheme.labelMedium ??
+                          const TextStyle(),
+                    ),
+                  ),
+                  backgroundColor: selected.id == cheapest.id
+                      ? SthavyaColors.primarySoft
+                      : null,
+                  onPressed: () => _jumpToListing(cheapest),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+            decoration: BoxDecoration(
+              color: isNearest || priceDiffPaise < 0
+                  ? SthavyaColors.successSoft
+                  : SthavyaColors.primarySoft,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  isNearest
+                      ? LucideIcons.navigation
+                      : priceDiffPaise < 0
+                      ? LucideIcons.trendingDown
+                      : LucideIcons.info,
+                  size: 14,
+                  color: isNearest || priceDiffPaise < 0
+                      ? SthavyaColors.success
+                      : SthavyaColors.primary,
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    comparisonText,
+                    style: SthavyaTheme.tabular(
+                      Theme.of(context).textTheme.bodySmall ??
+                          const TextStyle(),
+                    ).copyWith(
+                      color: t.ink,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
           const SizedBox(height: SthavyaSpace.s3),
           _buildSingleScrollListing(
@@ -724,14 +1397,7 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
                 .where((p) => p.startsWith('http'))
                 .toList(),
             onPrimaryTap: () => _openDetail(selected),
-            onDirectionsTap: () {
-              _mapSession.destination = GeoPoint(
-                selected.approxLat,
-                selected.approxLng,
-              );
-              _mapSession.destinationLabel = selected.title;
-              _mapSession.calculateRoute();
-            },
+            onDirectionsTap: () => _startNavToBay(query, selected),
           ),
           if (_viewModel.results.length > 1) ...[
             const SizedBox(height: SthavyaSpace.s6),
@@ -1064,7 +1730,6 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
   /// Trip editor full modal sheet (section 7.2).
   void _openTripEditor(BuildContext context) {
     var draftQuery = _viewModel.query;
-    var destController = TextEditingController(text: _searchController.text);
     var radius = draftQuery.radiusM;
     var parkingType = draftQuery.parkingType;
     var sort = draftQuery.sort;
@@ -1107,7 +1772,7 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
                     children: [
                       Expanded(
                         child: Text(
-                          'Plan your parking',
+                          'Filters & time',
                           style: Theme.of(ctx).textTheme.titleLarge,
                         ),
                       ),
@@ -1118,47 +1783,6 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
                     ],
                   ),
                   const SizedBox(height: SthavyaSpace.s4),
-
-                  Text(
-                    'Destination',
-                    style: Theme.of(ctx).textTheme.labelMedium,
-                  ),
-                  const SizedBox(height: 6),
-                  TextField(
-                    controller: destController,
-                    onChanged: (v) {
-                      _mapSession.onSearchChanged(v);
-                      setSheetState(() {});
-                    },
-                    decoration: const InputDecoration(
-                      hintText: 'Where are you parking?',
-                      prefixIcon: Icon(LucideIcons.search, size: 18),
-                    ),
-                  ),
-                  const SizedBox(height: SthavyaSpace.s2),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 6,
-                    children: [
-                      for (final dest in DemoDestination.raipurSamples)
-                        ActionChip(
-                          label: Text(dest.label.replaceAll(', Raipur', '')),
-                          onPressed: () {
-                            destController.text = dest.label;
-                            _viewModel.selectDestination(dest);
-                            _mapSession.focus(dest.latitude, dest.longitude);
-                            _mapSession.destination = GeoPoint(
-                              dest.latitude,
-                              dest.longitude,
-                            );
-                            _mapSession.destinationLabel = dest.label;
-                            setSheetState(() {});
-                          },
-                        ),
-                    ],
-                  ),
-
-                  const SizedBox(height: SthavyaSpace.s5),
                   Text(
                     'When',
                     style: Theme.of(ctx).textTheme.labelMedium,
@@ -1319,7 +1943,6 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
                         child: FilledButton(
                           key: const Key('search-parking-btn'),
                           onPressed: () {
-                            _searchController.text = destController.text;
                             _viewModel.updateVehicleType(vehicleType);
                             _viewModel.updateTimeWindow(startAt, endAt);
                             _viewModel.updateFilters(
@@ -1330,7 +1953,7 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
                             Navigator.of(sheetCtx).pop();
                             _runSearch();
                           },
-                          child: const Text('Find parking'),
+                          child: const Text('Apply filters'),
                         ),
                       ),
                     ),
@@ -1347,6 +1970,24 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
   Future<void> _runSearch() async {
     _mapSession.closeDemoSheet();
     await _viewModel.search();
+    if (_viewModel.results.isNotEmpty) {
+      final ref = _referenceOrigin(_viewModel.query).point;
+      final available = _viewModel.results.where((r) => r.isAvailable);
+      final candidates = available.isNotEmpty ? available : _viewModel.results;
+      var closest = candidates.first;
+      var closestDist = haversineMeters(
+        ref,
+        GeoPoint(closest.approxLat, closest.approxLng),
+      );
+      for (final c in candidates.skip(1)) {
+        final d = haversineMeters(ref, GeoPoint(c.approxLat, c.approxLng));
+        if (d < closestDist) {
+          closest = c;
+          closestDist = d;
+        }
+      }
+      _viewModel.selectListing(closest.id);
+    }
   }
 
   Future<void> _checkDemoAvailability() async {
@@ -1463,6 +2104,28 @@ class _ResultRowCard extends StatelessWidget {
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
                 const SizedBox(height: 4),
+                if (!listing.isAvailable) ...[
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFEE2E2),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      listing.occupiedUntil != null
+                          ? 'Occupied · Free at ${formatIstClock(listing.occupiedUntil!)}'
+                          : 'Already occupied',
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: const Color(0xFF991B1B),
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                ],
                 Wrap(
                   spacing: 12,
                   children: [
@@ -1483,8 +2146,12 @@ class _ResultRowCard extends StatelessWidget {
           ),
           const SizedBox(width: 8),
           Text(
-            formatRupees(listing.hourlyRatePaise),
-            style: sthavyaPrice(t.ink),
+            listing.isAvailable
+                ? formatRupees(listing.hourlyRatePaise)
+                : 'Full',
+            style: sthavyaPrice(
+              listing.isAvailable ? t.ink : const Color(0xFF991B1B),
+            ),
           ),
         ],
       ),
@@ -1640,6 +2307,161 @@ class _ReviewRow extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _QuickPickCard extends StatelessWidget {
+  const _QuickPickCard({
+    required this.icon,
+    required this.badge,
+    required this.title,
+    required this.subtitle,
+    required this.accent,
+    required this.accentSoft,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String badge;
+  final String title;
+  final String subtitle;
+  final Color accent;
+  final Color accentSoft;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = SthavyaTokens.of(context);
+    return Material(
+      color: accentSoft,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                children: [
+                  Icon(icon, size: 13, color: accent),
+                  const SizedBox(width: 4),
+                  Text(
+                    badge,
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                      color: accent,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const Spacer(),
+                  Text(
+                    title,
+                    style: SthavyaTheme.tabular(
+                      Theme.of(context).textTheme.labelMedium ??
+                          const TextStyle(),
+                    ).copyWith(
+                      color: t.ink,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 2),
+              Text(
+                subtitle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: SthavyaTheme.tabular(
+                  Theme.of(context).textTheme.bodySmall ?? const TextStyle(),
+                ).copyWith(
+                  color: t.inkSoft,
+                  fontSize: 11,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _FloatingMapChip extends StatelessWidget {
+  const _FloatingMapChip({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.selected = false,
+    this.accent,
+    super.key,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  final bool selected;
+  final Color? accent;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = SthavyaTokens.of(context);
+    final fg = selected
+        ? Colors.white
+        : accent ?? t.ink;
+    final bg = selected
+        ? SthavyaColors.primary
+        : t.surface;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x18000000),
+            blurRadius: 8,
+            offset: Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Material(
+        color: bg,
+        borderRadius: BorderRadius.circular(20),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(20),
+          child: Container(
+            height: 36,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(
+                color: selected ? SthavyaColors.primary : t.line,
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 14, color: fg),
+                const SizedBox(width: 6),
+                Text(
+                  label,
+                  style: SthavyaTheme.tabular(
+                    Theme.of(context).textTheme.labelMedium ??
+                        const TextStyle(),
+                  ).copyWith(
+                    color: fg,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

@@ -67,8 +67,13 @@ class RouteStep {
     if (type == 'depart') {
       return road.isEmpty ? 'Depart' : 'Head onto $road';
     }
-    if (road.isEmpty) return turn.isEmpty ? 'Continue' : turn;
-    return turn.isEmpty ? 'Continue on $road' : '$turn onto $road';
+    if (road.isEmpty) {
+      if (turn.isEmpty) return 'Continue';
+      return '${turn[0].toUpperCase()}${turn.substring(1)}';
+    }
+    if (turn.isEmpty) return 'Continue on $road';
+    final cap = '${turn[0].toUpperCase()}${turn.substring(1)}';
+    return '$cap onto $road';
   }
 }
 

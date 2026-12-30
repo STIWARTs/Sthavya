@@ -28,6 +28,38 @@ abstract final class MapConfig {
         'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
   );
 
+  static const osmTileUrl = String.fromEnvironment(
+    'MAP_OSM_TILE_URL',
+    defaultValue:
+        'https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}@2x.png',
+  );
+
+  static const String osmStyleJson = '''
+{
+  "version": 8,
+  "name": "STHAVYA Street Map",
+  "sources": {
+    "osm": {
+      "type": "raster",
+      "tiles": [
+        "$osmTileUrl"
+      ],
+      "tileSize": 256,
+      "attribution": "© OpenStreetMap contributors © CARTO"
+    }
+  },
+  "layers": [
+    {
+      "id": "osm-layer",
+      "type": "raster",
+      "source": "osm",
+      "minzoom": 0,
+      "maxzoom": 19
+    }
+  ]
+}
+''';
+
   static const String satelliteStyleJson = '''
 {
   "version": 8,
@@ -75,11 +107,12 @@ abstract final class MapConfig {
   );
 }
 
-enum MapStyleChoice { streets, dark, muted, satellite }
+enum MapStyleChoice { streets, dark, muted, satellite, osm }
 
 String mapStyleUrl(MapStyleChoice choice) => switch (choice) {
   MapStyleChoice.streets => MapConfig.lightStyleUrl,
   MapStyleChoice.dark => MapConfig.darkStyleUrl,
   MapStyleChoice.muted => MapConfig.mutedStyleUrl,
   MapStyleChoice.satellite => MapConfig.satelliteStyleJson,
+  MapStyleChoice.osm => MapConfig.osmStyleJson,
 };

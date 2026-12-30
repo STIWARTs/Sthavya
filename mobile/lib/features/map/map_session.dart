@@ -65,7 +65,9 @@ class MapSession extends ChangeNotifier {
   String? suggestionsError;
   GeoPoint? destination;
   String? destinationLabel;
+  GeoPoint? routeOrigin;
   RoutePlan? route;
+  bool _preNav3d = false;
   int alternativeIndex = 0;
   TravelMode travelMode = TravelMode.driving;
   bool routeLoading = false;
@@ -74,7 +76,7 @@ class MapSession extends ChangeNotifier {
   int cameraToken = 0;
   double cameraLat = DemoParkingPreview.latitude;
   double cameraLng = DemoParkingPreview.longitude;
-  double cameraZoom = 15;
+  double cameraZoom = 13.4;
   double cameraTilt = 0;
   double cameraBearing = 0;
   List<GeoPoint> cameraFit = const [];
@@ -106,6 +108,20 @@ class MapSession extends ChangeNotifier {
   String get styleUrl {
     if (is3d) return MapConfig.threeDStyleUrl;
     return mapStyleUrl(style);
+  }
+
+  void syncCameraFromController({
+    required double latitude,
+    required double longitude,
+    required double zoom,
+    required double bearing,
+    required double tilt,
+  }) {
+    cameraLat = latitude;
+    cameraLng = longitude;
+    cameraZoom = zoom;
+    cameraBearing = bearing;
+    cameraTilt = tilt;
   }
 
   void focus(
@@ -232,7 +248,11 @@ class MapSession extends ChangeNotifier {
     showDemoSheet = false;
     destination = place.point;
     destinationLabel = place.label;
-    focus(place.latitude, place.longitude);
+    focus(
+      place.latitude,
+      place.longitude,
+      zoom: cameraZoom < 15.5 ? 15.5 : cameraZoom,
+    );
     await _store.write(
       SavedPlace(
         label: place.label,
@@ -240,9 +260,17 @@ class MapSession extends ChangeNotifier {
         longitude: place.longitude,
       ),
     );
-    if (location.fix != null) {
-      unawaited(calculateRoute());
-    }
+  }
+
+  void clearPinnedLocation() {
+    selectedPoint = null;
+    selectedAddress = null;
+    destination = null;
+    destinationLabel = null;
+    addressError = null;
+    route = null;
+    routeError = null;
+    notifyListeners();
   }
 
   Future<void> selectMapPoint(GeoPoint point) async {
@@ -253,9 +281,6 @@ class MapSession extends ChangeNotifier {
     showDemoSheet = false;
     destination = point;
     notifyListeners();
-    if (location.fix != null) {
-      unawaited(calculateRoute());
-    }
     try {
       final label = await _geocoding.reverse(point);
       selectedAddress = label;
@@ -311,7 +336,10 @@ class MapSession extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> calculateRoute() async {
+  Future<void> calculateRoute({
+    GeoPoint? fallbackOrigin,
+    bool fitCamera = true,
+  }) async {
     final target = destination;
     if (target == null) {
       routeError = 'Choose a destination on the map first.';
@@ -319,8 +347,17 @@ class MapSession extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    final origin = location.fix ?? await location.requestFix();
-    if (origin == null) {
+    var gps = location.fix ?? await location.requestFix();
+    GeoPoint? originPoint;
+    if (gps != null && haversineMeters(gps.point, target) <= 50000) {
+      originPoint = gps.point;
+    } else if (fallbackOrigin != null &&
+        haversineMeters(fallbackOrigin, target) >= 15) {
+      originPoint = fallbackOrigin;
+    } else if (gps != null) {
+      originPoint = gps.point;
+    }
+    if (originPoint == null) {
       route = null;
       routeError =
           location.message ??
@@ -328,24 +365,27 @@ class MapSession extends ChangeNotifier {
       notifyListeners();
       return;
     }
+    routeOrigin = originPoint;
     routeLoading = true;
     routeError = null;
     notifyListeners();
     try {
       final plan = await _routing.route(
-        origin: origin.point,
+        origin: originPoint,
         destination: target,
         mode: travelMode,
       );
       route = plan;
       alternativeIndex = 0;
-      final line = plan.alternatives.first.geometry;
-      focus(
-        target.latitude,
-        target.longitude,
-        zoom: 14,
-        fit: [origin.point, ...line, target],
-      );
+      if (fitCamera) {
+        final line = plan.alternatives.first.geometry;
+        focus(
+          target.latitude,
+          target.longitude,
+          zoom: 15,
+          fit: [originPoint, ...line, target],
+        );
+      }
     } catch (error) {
       route = null;
       routeError = error.toString();
@@ -376,41 +416,96 @@ class MapSession extends ChangeNotifier {
     );
   }
 
-  Future<void> startNavigation() async {
-    if (route == null) {
-      navMessage = 'Calculate a route before starting navigation.';
+  Future<void> startNavigation({GeoPoint? fallbackOrigin}) async {
+    if (destination == null) {
+      navMessage = 'Select a parking bay first.';
       notifyListeners();
       return;
     }
-    if (location.fix == null) {
-      final fix = await location.requestFix();
-      if (fix == null) {
-        navMessage = location.message ?? 'Navigation needs a GPS fix.';
-        notifyListeners();
-        return;
-      }
+    if (route == null) {
+      await calculateRoute(fallbackOrigin: fallbackOrigin, fitCamera: false);
     }
+    final active = activeRoute;
+    if (active == null || active.geometry.isEmpty) {
+      navMessage = routeError ?? 'Could not calculate route to this bay.';
+      notifyListeners();
+      return;
+    }
+
+    final startPoint =
+        (location.fix != null &&
+            haversineMeters(location.fix!.point, destination!) <= 50000)
+        ? location.fix!.point
+        : (routeOrigin ?? active.geometry.first);
+    // Look ~60m ahead along the route so the camera faces down the actual road,
+    // not a tiny 3m roundabout/driveway stub.
+    GeoPoint lookTarget = destination!;
+    double acc = 0;
+    for (var i = 0; i < active.geometry.length - 1; i++) {
+      acc += haversineMeters(active.geometry[i], active.geometry[i + 1]);
+      if (acc >= 60) {
+        lookTarget = active.geometry[i + 1];
+        break;
+      }
+      lookTarget = active.geometry[i + 1];
+    }
+    final initialBearing =
+        (location.fix != null &&
+            location.fix!.heading != null &&
+            haversineMeters(location.fix!.point, destination!) <= 50000)
+        ? location.fix!.heading!
+        : bearingDegrees(startPoint, lookTarget);
+
+    _preNav3d = is3d;
     navigating = true;
     follow = true;
     navMessage = null;
-    await location.startTracking();
+    is3d = true;
+    if (style != MapStyleChoice.streets) {
+      style = MapStyleChoice.streets;
+    }
+    // Offset camera slightly ahead of the car so the car sits cleanly in the lower third.
+    final camLat = startPoint.latitude + (lookTarget.latitude - startPoint.latitude) * 0.35;
+    final camLng = startPoint.longitude + (lookTarget.longitude - startPoint.longitude) * 0.35;
+    cameraLat = camLat;
+    cameraLng = camLng;
+    cameraZoom = 17.2;
+    cameraTilt = 56;
+    cameraBearing = initialBearing;
+    cameraFit = const [];
+    cameraToken++;
     notifyListeners();
+
+    if (location.fix != null &&
+        haversineMeters(location.fix!.point, destination!) <= 50000) {
+      await location.startTracking();
+    }
   }
 
   Future<void> cancelNavigation() async {
     navigating = false;
     follow = false;
     navMessage = null;
+    is3d = _preNav3d;
+    cameraTilt = is3d ? 45 : 0;
+    cameraBearing = 0;
+    cameraFit = const [];
+    cameraToken++;
     await location.stopTracking();
     notifyListeners();
   }
 
   void clearRoute() {
     route = null;
+    routeOrigin = null;
     routeError = null;
     alternativeIndex = 0;
     navigating = false;
     follow = false;
+    is3d = _preNav3d;
+    cameraTilt = is3d ? 45 : 0;
+    cameraBearing = 0;
+    cameraToken++;
     location.stopTracking();
     notifyListeners();
   }

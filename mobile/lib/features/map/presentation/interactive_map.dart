@@ -37,6 +37,7 @@ class InteractiveMap extends StatefulWidget {
     required this.pins,
     required this.onPinTap,
     this.onMapInteract,
+    this.onMapLongPress,
     super.key,
   });
 
@@ -44,6 +45,7 @@ class InteractiveMap extends StatefulWidget {
   final List<MapPin> pins;
   final ValueChanged<String> onPinTap;
   final VoidCallback? onMapInteract;
+  final ValueChanged<GeoPoint>? onMapLongPress;
 
   @override
   State<InteractiveMap> createState() => _InteractiveMapState();
@@ -53,6 +55,7 @@ class _InteractiveMapState extends State<InteractiveMap> {
   MapLibreMapController? _controller;
   bool _styleReady = false;
   bool _pinImageReady = false;
+  bool _carImageReady = false;
   final Set<String> _plateImages = <String>{};
   int _syncGen = 0;
   int _appliedCamera = -1;
@@ -68,6 +71,7 @@ class _InteractiveMapState extends State<InteractiveMap> {
     if (_appliedStyle != null && _appliedStyle != style) {
       _styleReady = false;
       _pinImageReady = false;
+      _carImageReady = false;
       _plateImages.clear();
       _appliedStyle = style;
       _controller!.setStyle(style);
@@ -76,8 +80,11 @@ class _InteractiveMapState extends State<InteractiveMap> {
     if (!_styleReady) return;
     final route = widget.session.activeRoute;
     final fix = widget.session.location.fix;
+    final routeKey = route == null
+        ? 'none'
+        : '${route.geometry.length}_${route.distanceMeters.round()}_${route.geometry.first.latitude.toStringAsFixed(5)}_${route.geometry.last.latitude.toStringAsFixed(5)}';
     final sig =
-        '${widget.pins.map((pin) => '${pin.id}:${pin.selected}:${pin.label}').join('|')}#${route?.geometry.length}#${widget.session.selectedPoint}#${widget.session.destination}#${fix?.latitude},${fix?.longitude}';
+        '${widget.pins.map((pin) => '${pin.id}:${pin.selected}:${pin.label}').join('|')}#$routeKey#${widget.session.navigating}#${widget.session.cameraBearing.round()}#${widget.session.selectedPoint}#${widget.session.destination}#${fix?.latitude.toStringAsFixed(5)},${fix?.longitude.toStringAsFixed(5)}';
     if (sig != _annotationSig) {
       _annotationSig = sig;
       _syncAnnotations();
@@ -111,10 +118,10 @@ class _InteractiveMapState extends State<InteractiveMap> {
             southwest: LatLng(minLat, minLng),
             northeast: LatLng(maxLat, maxLng),
           ),
-          left: 44,
-          top: 170,
+          left: 48,
+          top: 155,
           right: 68,
-          bottom: 240,
+          bottom: 265,
         ),
       );
       if (camera.tilt > 0) {
@@ -173,9 +180,105 @@ class _InteractiveMapState extends State<InteractiveMap> {
       if (gen != _syncGen) return;
     }
 
-    // Location dot: 14dp route circle with 3dp white ring and translucent halo.
+    // Draw route line FIRST so the car icon & pins always render cleanly ON TOP.
+    final route = widget.session.activeRoute;
+    if (route != null && route.geometry.length >= 2) {
+      final pts = [
+        for (final point in route.geometry)
+          LatLng(point.latitude, point.longitude),
+      ];
+      // Crisp 8.5dp white casing behind 5dp route blue line with rounded joins.
+      await controller.addLine(
+        LineOptions(
+          geometry: pts,
+          lineColor: '#FFFFFF',
+          lineWidth: 9,
+          lineOpacity: 0.96,
+          lineJoin: 'round',
+        ),
+      );
+      await controller.addLine(
+        LineOptions(
+          geometry: pts,
+          lineColor: '#1D5FE0',
+          lineWidth: 5.5,
+          lineOpacity: 1.0,
+          lineJoin: 'round',
+        ),
+      );
+      // Only draw origin dot when NOT navigating (car icon replaces it during nav).
+      if (!widget.session.navigating) {
+        await controller.addCircle(
+          CircleOptions(
+            geometry: pts.first,
+            circleRadius: 6,
+            circleColor: '#FFFFFF',
+            circleStrokeColor: '#1D5FE0',
+            circleStrokeWidth: 3,
+          ),
+        );
+      }
+      // Destination endpoint dot
+      await controller.addCircle(
+        CircleOptions(
+          geometry: pts.last,
+          circleRadius: 6,
+          circleColor: '#1D5FE0',
+          circleStrokeColor: '#FFFFFF',
+          circleStrokeWidth: 2.5,
+        ),
+      );
+    }
+
+    // Selected search/dropped pin marker (shown when NOT navigating).
+    final selected = widget.session.selectedPoint;
+    if (!widget.session.navigating && selected != null) {
+      await _ensurePinImage(controller);
+      if (gen != _syncGen) return;
+      await controller.addSymbol(
+        SymbolOptions(
+          geometry: LatLng(selected.latitude, selected.longitude),
+          iconImage: _pinImageReady ? 'sthavya-pin' : null,
+          iconSize: 1.0,
+          iconAnchor: 'bottom',
+        ),
+        {'id': 'selected-point'},
+      );
+      if (gen != _syncGen) return;
+    }
+
+    // User marker: crisp directional Car icon during 3D navigation, or blue-white dot otherwise.
     final fix = widget.session.location.fix;
-    if (fix != null) {
+    final activeNavRoute = widget.session.activeRoute;
+    final carPoint = widget.session.navigating
+        ? ((fix != null &&
+                  widget.session.destination != null &&
+                  haversineMeters(fix.point, widget.session.destination!) <=
+                      50000)
+              ? fix.point
+              : (widget.session.routeOrigin ??
+                    (activeNavRoute != null &&
+                            activeNavRoute.geometry.isNotEmpty
+                        ? activeNavRoute.geometry.first
+                        : fix?.point)))
+        : null;
+
+    if (widget.session.navigating && carPoint != null) {
+      await _ensureCarImage(controller);
+      if (gen != _syncGen) return;
+      final carBearing = fix?.heading ?? widget.session.cameraBearing;
+      await controller.addSymbol(
+        SymbolOptions(
+          geometry: LatLng(carPoint.latitude, carPoint.longitude),
+          iconImage: _carImageReady ? 'sthavya-car' : null,
+          iconSize: 1.25,
+          iconRotate: carBearing,
+          iconAnchor: 'center',
+        ),
+        {'id': 'user-car'},
+      );
+      if (gen != _syncGen) return;
+    } else if (fix != null) {
       final userLatLng = LatLng(fix.latitude, fix.longitude);
       await controller.addCircle(
         CircleOptions(
@@ -197,49 +300,6 @@ class _InteractiveMapState extends State<InteractiveMap> {
         ),
       );
       if (gen != _syncGen) return;
-    }
-
-    // Selected search point marker (subtle navy dot, no red pin).
-    final selected = widget.session.selectedPoint ?? widget.session.destination;
-    if (selected != null) {
-      final targetLatLng = LatLng(selected.latitude, selected.longitude);
-      await _ensurePinImage(controller);
-      if (gen != _syncGen) return;
-      await controller.addSymbol(
-        SymbolOptions(
-          geometry: targetLatLng,
-          iconImage: _pinImageReady ? 'sthavya-pin' : null,
-          iconSize: 1.0,
-          iconAnchor: 'bottom',
-        ),
-        {'id': 'selected-point'},
-      );
-      if (gen != _syncGen) return;
-    }
-
-    final route = widget.session.activeRoute;
-    if (route != null && route.geometry.length >= 2) {
-      final pts = [
-        for (final point in route.geometry)
-          LatLng(point.latitude, point.longitude),
-      ];
-      // 8dp white casing behind 5dp route blue line.
-      await controller.addLine(
-        LineOptions(
-          geometry: pts,
-          lineColor: '#FFFFFF',
-          lineWidth: 8,
-          lineOpacity: 0.95,
-        ),
-      );
-      await controller.addLine(
-        LineOptions(
-          geometry: pts,
-          lineColor: '#1D5FE0',
-          lineWidth: 5,
-          lineOpacity: 0.98,
-        ),
-      );
     }
   }
 
@@ -294,6 +354,178 @@ class _InteractiveMapState extends State<InteractiveMap> {
       );
     } catch (_) {}
     widget.session.terrainNote = null;
+  }
+
+  Future<void> _ensureCarImage(MapLibreMapController controller) async {
+    if (_carImageReady) return;
+    try {
+      final bytes = await _renderCarMarkerPng();
+      await controller.addImage('sthavya-car', bytes);
+      _carImageReady = true;
+    } catch (_) {}
+  }
+
+  Future<Uint8List> _renderCarMarkerPng() async {
+    const size = 112.0;
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder, const Rect.fromLTWH(0, 0, size, size));
+
+    // Soft elevated 3D ground shadow (offset slightly down-right for depth)
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        const Rect.fromLTWH(31, 20, 52, 78),
+        const Radius.circular(20),
+      ),
+      Paint()
+        ..color = const Color(0x45000000)
+        ..maskFilter = const ui.MaskFilter.blur(ui.BlurStyle.normal, 5),
+    );
+
+    // Side mirrors
+    final mirrorPaint = Paint()..color = const Color(0xFFB91C1C);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        const Rect.fromLTWH(20, 38, 9, 6),
+        const Radius.circular(3),
+      ),
+      mirrorPaint,
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        const Rect.fromLTWH(83, 38, 9, 6),
+        const Radius.circular(3),
+      ),
+      mirrorPaint,
+    );
+
+    // Crisp white outer halo ring
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        const Rect.fromLTWH(26, 12, 60, 84),
+        const Radius.circular(22),
+      ),
+      Paint()..color = Colors.white,
+    );
+
+    // Lower 3D skirt / dark red bevel base
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        const Rect.fromLTWH(30, 16, 52, 76),
+        const Radius.circular(18),
+      ),
+      Paint()..color = const Color(0xFF991B1B),
+    );
+
+    // Main sculpted red metallic body gradient
+    final bodyRect = const Rect.fromLTWH(30, 15, 52, 72);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(bodyRect, const Radius.circular(17)),
+      Paint()
+        ..shader = ui.Gradient.linear(
+          const Offset(30, 15),
+          const Offset(82, 87),
+          const [
+            Color(0xFFEF4444),
+            Color(0xFFDC2626),
+            Color(0xFFB91C1C),
+          ],
+          const [0.0, 0.55, 1.0],
+        ),
+    );
+
+    // Hood specular highlight
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        const Rect.fromLTWH(39, 19, 34, 10),
+        const Radius.circular(6),
+      ),
+      Paint()..color = const Color(0x38FFFFFF),
+    );
+
+    // Front dark tinted windshield
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        const Rect.fromLTWH(35, 31, 42, 16),
+        const Radius.circular(6),
+      ),
+      Paint()
+        ..shader = ui.Gradient.linear(
+          const Offset(35, 31),
+          const Offset(77, 47),
+          const [Color(0xFF334155), Color(0xFF0F172A)],
+        ),
+    );
+
+    // Windshield reflection streak
+    canvas.drawLine(
+      const Offset(40, 34),
+      const Offset(54, 44),
+      Paint()
+        ..color = const Color(0x40FFFFFF)
+        ..strokeWidth = 2.5
+        ..strokeCap = StrokeCap.round,
+    );
+
+    // Rear tinted window
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        const Rect.fromLTWH(37, 67, 38, 11),
+        const Radius.circular(5),
+      ),
+      Paint()..color = const Color(0xFF1E293B),
+    );
+
+    // Raised 3D roof panel
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        const Rect.fromLTWH(36, 46, 40, 22),
+        const Radius.circular(8),
+      ),
+      Paint()
+        ..shader = ui.Gradient.linear(
+          const Offset(36, 46),
+          const Offset(76, 68),
+          const [Color(0xFFF87171), Color(0xFFDC2626)],
+        ),
+    );
+
+    // Roof glossy rim highlight
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        const Rect.fromLTWH(39, 48, 34, 6),
+        const Radius.circular(4),
+      ),
+      Paint()..color = const Color(0x33FFFFFF),
+    );
+
+    // Bright front headlights
+    final lightPaint = Paint()..color = const Color(0xFFFEF08A);
+    canvas.drawOval(const Rect.fromLTWH(35, 16, 8, 5), lightPaint);
+    canvas.drawOval(const Rect.fromLTWH(69, 16, 8, 5), lightPaint);
+
+    // Rear taillights
+    final tailPaint = Paint()..color = const Color(0xFF7F1D1D);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        const Rect.fromLTWH(35, 84, 9, 3),
+        const Radius.circular(2),
+      ),
+      tailPaint,
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        const Rect.fromLTWH(68, 84, 9, 3),
+        const Radius.circular(2),
+      ),
+      tailPaint,
+    );
+
+    final image = await recorder.endRecording().toImage(
+      size.toInt(),
+      size.toInt(),
+    );
+    final data = await image.toByteData(format: ui.ImageByteFormat.png);
+    return data!.buffer.asUint8List();
   }
 
   Future<void> _ensurePinImage(MapLibreMapController controller) async {
@@ -374,9 +606,7 @@ class _InteractiveMapState extends State<InteractiveMap> {
         compassEnabled: false,
         attributionEnabled: true,
         attributionButtonMargins: const Point(8, 220),
-        myLocationEnabled: session.location.fix != null,
-        locationSource: const ManualLocationSource(),
-        myLocationRenderMode: MyLocationRenderMode.normal,
+        myLocationEnabled: false,
         trackCameraPosition: true,
         rotateGesturesEnabled: true,
         scrollGesturesEnabled: true,
@@ -393,7 +623,7 @@ class _InteractiveMapState extends State<InteractiveMap> {
           _controller = controller;
           controller.onSymbolTapped.add((symbol) {
             final id = symbol.data?['id'];
-            if (id is String && id != 'selected-point') {
+            if (id is String && id != 'selected-point' && id != 'user-car') {
               widget.onPinTap(id);
             }
           });
@@ -401,6 +631,7 @@ class _InteractiveMapState extends State<InteractiveMap> {
         onStyleLoadedCallback: () {
           _styleReady = true;
           _pinImageReady = false;
+          _carImageReady = false;
           _appliedStyle = session.styleUrl;
           _syncAnnotations();
           _applyTerrain();
@@ -412,14 +643,29 @@ class _InteractiveMapState extends State<InteractiveMap> {
         },
         onMapLongClick: (point, latLng) {
           widget.onMapInteract?.call();
-          widget.session.selectMapPoint(
-            GeoPoint(latLng.latitude, latLng.longitude),
-          );
+          final geo = GeoPoint(latLng.latitude, latLng.longitude);
+          if (widget.onMapLongPress != null) {
+            widget.onMapLongPress!(geo);
+          } else {
+            widget.session.selectMapPoint(geo);
+          }
         },
         onCameraMoveStarted: (reason) {
           if (reason == CameraMoveReason.gesture) {
             widget.onMapInteract?.call();
             widget.session.noteUserGesture();
+          }
+        },
+        onCameraIdle: () {
+          final pos = _controller?.cameraPosition;
+          if (pos != null) {
+            widget.session.syncCameraFromController(
+              latitude: pos.target.latitude,
+              longitude: pos.target.longitude,
+              zoom: pos.zoom,
+              bearing: pos.bearing,
+              tilt: pos.tilt,
+            );
           }
         },
       ),
@@ -461,11 +707,13 @@ class _MapLayersSheetContentState extends State<_MapLayersSheetContent> {
     } else if (choice == 'dark') {
       s.setStyle(MapStyleChoice.dark);
     } else if (choice == 'satellite') {
+      if (s.is3d) s.toggle3d();
       s.setStyle(MapStyleChoice.satellite);
+    } else if (choice == 'osm') {
+      if (s.is3d) s.toggle3d();
+      s.setStyle(MapStyleChoice.osm);
     }
     setState(() {});
-    await Future<void>.delayed(const Duration(milliseconds: 150));
-    if (mounted) Navigator.of(context).pop();
   }
 
   @override
@@ -478,6 +726,7 @@ class _MapLayersSheetContentState extends State<_MapLayersSheetContent> {
         : switch (s.style) {
             MapStyleChoice.dark => 'dark',
             MapStyleChoice.satellite => 'satellite',
+            MapStyleChoice.osm => 'osm',
             _ => 'standard',
           };
 
@@ -517,6 +766,15 @@ class _MapLayersSheetContentState extends State<_MapLayersSheetContent> {
         block: const Color(0xFF3E4E43),
         icon: LucideIcons.satellite,
         iconColor: Colors.white,
+      ),
+      (
+        id: 'osm',
+        label: 'Street (OSM)',
+        bg: const Color(0xFFF2EFE9),
+        road: const Color(0xFFFCD6A4),
+        block: const Color(0xFFDDE7D0),
+        icon: LucideIcons.mapPin,
+        iconColor: const Color(0xFF2D6A4F),
       ),
     ];
 
