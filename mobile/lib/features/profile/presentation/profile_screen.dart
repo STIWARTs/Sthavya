@@ -11,19 +11,15 @@ class ProfileScreen extends StatelessWidget {
   const ProfileScreen({
     required this.account,
     required this.viewModel,
-    this.isDriverMode = true,
     this.themeMode = ThemeMode.system,
     this.onThemeModeChanged,
-    this.onSwitchRole,
     super.key,
   });
 
   final AuthAccount account;
   final AuthViewModel viewModel;
-  final bool isDriverMode;
   final ThemeMode themeMode;
   final ValueChanged<ThemeMode>? onThemeModeChanged;
-  final VoidCallback? onSwitchRole;
 
   @override
   Widget build(BuildContext context) {
@@ -95,13 +91,6 @@ class ProfileScreen extends StatelessWidget {
         const SizedBox(height: SthavyaSpace.s6),
         ListGroup(
           children: [
-            if (onSwitchRole != null)
-              _ProfileRow(
-                key: const Key('switch-account-mode'),
-                icon: LucideIcons.repeat,
-                label: isDriverMode ? 'Switch to owner' : 'Switch to driver',
-                onTap: onSwitchRole!,
-              ),
             if (onThemeModeChanged != null)
               _ThemeToggleRow(
                 isDark: Theme.of(context).brightness == Brightness.dark,
@@ -204,16 +193,17 @@ class _ThemeToggleRow extends StatelessWidget {
                 thumbColor: WidgetStateProperty.all(Colors.white),
                 trackColor: WidgetStateProperty.resolveWith((states) {
                   if (states.contains(WidgetState.selected)) {
-                    return SthavyaColors.primary;
+                    return const Color(0xFF3B82F6);
                   }
                   return const Color(0xFFCBD5E1);
                 }),
                 trackOutlineColor: WidgetStateProperty.resolveWith((states) {
                   if (states.contains(WidgetState.selected)) {
-                    return SthavyaColors.primary;
+                    return const Color(0xFF60A5FA);
                   }
                   return const Color(0xFF94A3B8);
                 }),
+                trackOutlineWidth: WidgetStateProperty.all(1.5),
               ),
             ],
           ),
@@ -230,7 +220,6 @@ class _ProfileRow extends StatelessWidget {
     required this.onTap,
     this.destructive = false,
     this.trailing = true,
-    super.key,
   });
 
   final IconData icon;

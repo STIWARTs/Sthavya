@@ -30,8 +30,7 @@ abstract final class MapConfig {
 
   static const osmTileUrl = String.fromEnvironment(
     'MAP_OSM_TILE_URL',
-    defaultValue:
-        'https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}@2x.png',
+    defaultValue: 'https://tile.openstreetmap.de/{z}/{x}/{y}.png',
   );
 
   static const String osmStyleJson = '''
@@ -45,7 +44,7 @@ abstract final class MapConfig {
         "$osmTileUrl"
       ],
       "tileSize": 256,
-      "attribution": "© OpenStreetMap contributors © CARTO"
+      "attribution": "© OpenStreetMap contributors"
     }
   },
   "layers": [

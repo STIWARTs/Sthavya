@@ -41,7 +41,6 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  bool _driverMode = false;
   int _selectedTab = 0;
   final Set<String> _visitedTabs = {};
 
@@ -55,7 +54,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final isOwner = widget.account.accountType == AccountType.owner;
-    final isDriverView = !isOwner || _driverMode;
+    final isDriverView = !isOwner;
     final rolePrefix = isDriverView ? 'driver' : 'owner';
     _visitedTabs.add('$rolePrefix:${_selectedTab.clamp(0, 2)}');
 
@@ -87,7 +86,7 @@ class _HomeScreenState extends State<HomeScreen> {
               ? _buildSecondaryTab(context, isDriverView: isDriverView)
               : const SizedBox.shrink(),
           _visitedTabs.contains('$rolePrefix:2')
-              ? _buildProfileTab(isOwner: isOwner, isDriverView: isDriverView)
+              ? _buildProfileTab()
               : const SizedBox.shrink(),
         ],
       ),
@@ -99,34 +98,14 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _buildProfileTab({
-    required bool isOwner,
-    required bool isDriverView,
-  }) {
+  Widget _buildProfileTab() {
     return SafeArea(
       bottom: false,
       child: ProfileScreen(
         account: widget.account,
         viewModel: widget.viewModel,
-        isDriverMode: isDriverView,
         themeMode: widget.themeMode,
         onThemeModeChanged: widget.onThemeModeChanged,
-        onSwitchRole: () async {
-          if (isOwner) {
-            setState(() {
-              _driverMode = !_driverMode;
-              _selectedTab = 0;
-            });
-            return;
-          }
-          final upgraded = await widget.viewModel.enableOwnerMode();
-          if (upgraded && mounted) {
-            setState(() {
-              _driverMode = false;
-              _selectedTab = 0;
-            });
-          }
-        },
       ),
     );
   }
@@ -233,12 +212,6 @@ class _HomeScreenState extends State<HomeScreen> {
         isOwner: isOwner,
         errorBanner: widget.viewModel.errorMessage,
         noticeBanner: widget.viewModel.noticeMessage,
-        onSwitchToOwner: isOwner
-            ? () => setState(() {
-                _driverMode = false;
-                _selectedTab = 0;
-              })
-            : null,
       );
     }
 
