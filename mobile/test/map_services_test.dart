@@ -72,4 +72,17 @@ void main() {
     expect(near, lessThan(50));
     expect(far, greaterThan(50));
   });
+
+  test('snapToPolyline projects near and off-road points onto the segment', () {
+    const line = [GeoPoint(21.2400, 81.6400), GeoPoint(21.2500, 81.6400)];
+    final onRoad = snapToPolyline(const GeoPoint(21.2450, 81.6401), line);
+    expect(onRoad.segmentIndex, 0);
+    expect(onRoad.distanceMeters, lessThan(25));
+    expect(onRoad.point.latitude, closeTo(21.2450, 0.0002));
+    expect(onRoad.point.longitude, closeTo(81.6400, 0.0001));
+
+    final offRoad = snapToPolyline(const GeoPoint(21.2450, 81.6435), line);
+    expect(offRoad.distanceMeters, greaterThan(300));
+    expect(offRoad.point.longitude, closeTo(81.6400, 0.0001));
+  });
 }

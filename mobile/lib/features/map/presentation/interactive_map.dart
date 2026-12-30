@@ -57,7 +57,8 @@ class _InteractiveMapState extends State<InteractiveMap> {
   bool _pinImageReady = false;
   bool _carImageReady = false;
   final Set<String> _plateImages = <String>{};
-  int _syncGen = 0;
+  bool _syncRunning = false;
+  bool _syncDirty = false;
   int _appliedCamera = -1;
   String? _appliedStyle;
   bool _was3d = false;
@@ -83,11 +84,13 @@ class _InteractiveMapState extends State<InteractiveMap> {
     final routeKey = route == null
         ? 'none'
         : '${route.geometry.length}_${route.distanceMeters.round()}_${route.geometry.first.latitude.toStringAsFixed(5)}_${route.geometry.last.latitude.toStringAsFixed(5)}';
+    final selectedPoint = widget.session.selectedPoint;
+    final destPoint = widget.session.destination;
     final sig =
-        '${widget.pins.map((pin) => '${pin.id}:${pin.selected}:${pin.label}').join('|')}#$routeKey#${widget.session.navigating}#${widget.session.cameraBearing.round()}#${widget.session.selectedPoint}#${widget.session.destination}#${fix?.latitude.toStringAsFixed(5)},${fix?.longitude.toStringAsFixed(5)}';
+        '${widget.pins.map((pin) => '${pin.id}:${pin.selected}:${pin.label}').join('|')}#$routeKey#${widget.session.navigating}#${widget.session.cameraBearing.round()}#${selectedPoint?.toString()}#${destPoint?.toString()}#${fix?.latitude.toStringAsFixed(5)},${fix?.longitude.toStringAsFixed(5)}';
     if (sig != _annotationSig) {
       _annotationSig = sig;
-      _syncAnnotations();
+      _requestSync();
     }
     _pushLocation();
     if (_was3d != widget.session.is3d) {
@@ -142,14 +145,37 @@ class _InteractiveMapState extends State<InteractiveMap> {
     );
   }
 
+  void _requestSync() {
+    if (_syncRunning) {
+      _syncDirty = true;
+      return;
+    }
+    _drainSync();
+  }
+
+  Future<void> _drainSync() async {
+    _syncRunning = true;
+    try {
+      do {
+        _syncDirty = false;
+        await _syncAnnotations();
+      } while (_syncDirty && mounted && _styleReady);
+    } finally {
+      _syncRunning = false;
+    }
+  }
+
   Future<void> _syncAnnotations() async {
     final controller = _controller;
     if (controller == null || !_styleReady) return;
-    final gen = ++_syncGen;
     await controller.clearSymbols();
     await controller.clearLines();
     await controller.clearCircles();
-    if (gen != _syncGen || !mounted) return;
+    if (!mounted || !_styleReady) return;
+    try {
+      await controller.setSymbolIconAllowOverlap(true);
+      await controller.setSymbolIconIgnorePlacement(true);
+    } catch (_) {}
     for (final pin in widget.pins) {
       final plateKey = 'plate_v2_${pin.label}_${pin.selected ? 'sel' : 'def'}';
       if (!_plateImages.contains(plateKey)) {
@@ -167,7 +193,7 @@ class _InteractiveMapState extends State<InteractiveMap> {
           _plateImages.add(plateKey);
         }
       }
-      if (gen != _syncGen) return;
+      if (!mounted || !_styleReady) return;
       await controller.addSymbol(
         SymbolOptions(
           geometry: LatLng(pin.latitude, pin.longitude),
@@ -177,17 +203,77 @@ class _InteractiveMapState extends State<InteractiveMap> {
         ),
         {'id': pin.id},
       );
-      if (gen != _syncGen) return;
+      if (!mounted || !_styleReady) return;
     }
 
     // Draw route line FIRST so the car icon & pins always render cleanly ON TOP.
     final route = widget.session.activeRoute;
+    final fix = widget.session.location.fix;
+    GeoPoint? snappedCarPoint;
+    double? snappedCarBearing;
+    bool carOnRoad = false;
+
     if (route != null && route.geometry.length >= 2) {
       final pts = [
         for (final point in route.geometry)
           LatLng(point.latitude, point.longitude),
       ];
-      // Crisp 8.5dp white casing behind 5dp route blue line with rounded joins.
+
+      final rawOrigin = fix?.point ?? widget.session.routeOrigin;
+      if (rawOrigin != null) {
+        final snapped = snapToPolyline(rawOrigin, route.geometry);
+        if (widget.session.navigating && snapped.distanceMeters <= 25) {
+          snappedCarPoint = snapped.point;
+          carOnRoad = true;
+          if (snapped.segmentIndex + 1 < route.geometry.length) {
+            snappedCarBearing = bearingDegrees(
+              snapped.point,
+              route.geometry[snapped.segmentIndex + 1],
+            );
+          }
+        } else if (haversineMeters(rawOrigin, route.geometry.first) > 12) {
+          // Draw a subtle connector from the user's exact off-road location
+          // (e.g. unmapped residential lane) to the start of the mapped road.
+          final connector = [
+            LatLng(rawOrigin.latitude, rawOrigin.longitude),
+            pts.first,
+          ];
+          await controller.addLine(
+            LineOptions(
+              geometry: connector,
+              lineColor: '#FFFFFF',
+              lineWidth: 6.5,
+              lineOpacity: 0.75,
+              lineJoin: 'round',
+            ),
+          );
+          await controller.addLine(
+            LineOptions(
+              geometry: connector,
+              lineColor: '#1D5FE0',
+              lineWidth: 3.5,
+              lineOpacity: 0.65,
+              lineJoin: 'round',
+            ),
+          );
+        }
+      }
+
+      // Connect route end to exact destination pin if OSRM snapped it slightly away.
+      final dest = widget.session.destination;
+      if (dest != null && haversineMeters(route.geometry.last, dest) > 12) {
+        await controller.addLine(
+          LineOptions(
+            geometry: [pts.last, LatLng(dest.latitude, dest.longitude)],
+            lineColor: '#1D5FE0',
+            lineWidth: 3.0,
+            lineOpacity: 0.6,
+            lineJoin: 'round',
+          ),
+        );
+      }
+
+      // Crisp 9dp white casing behind 5.5dp route blue line with rounded joins.
       await controller.addLine(
         LineOptions(
           geometry: pts,
@@ -234,39 +320,38 @@ class _InteractiveMapState extends State<InteractiveMap> {
     final selected = widget.session.selectedPoint;
     if (!widget.session.navigating && selected != null) {
       await _ensurePinImage(controller);
-      if (gen != _syncGen) return;
+      if (!mounted || !_styleReady) return;
       await controller.addSymbol(
         SymbolOptions(
           geometry: LatLng(selected.latitude, selected.longitude),
           iconImage: _pinImageReady ? 'sthavya-pin' : null,
-          iconSize: 1.0,
+          iconSize: 1.1,
           iconAnchor: 'bottom',
         ),
         {'id': 'selected-point'},
       );
-      if (gen != _syncGen) return;
+      if (!mounted || !_styleReady) return;
     }
 
     // User marker: crisp directional Car icon during 3D navigation, or blue-white dot otherwise.
-    final fix = widget.session.location.fix;
     final activeNavRoute = widget.session.activeRoute;
     final carPoint = widget.session.navigating
-        ? ((fix != null &&
-                  widget.session.destination != null &&
-                  haversineMeters(fix.point, widget.session.destination!) <=
-                      50000)
-              ? fix.point
-              : (widget.session.routeOrigin ??
-                    (activeNavRoute != null &&
-                            activeNavRoute.geometry.isNotEmpty
-                        ? activeNavRoute.geometry.first
-                        : fix?.point)))
+        ? (snappedCarPoint ??
+              fix?.point ??
+              widget.session.routeOrigin ??
+              (activeNavRoute != null && activeNavRoute.geometry.isNotEmpty
+                  ? activeNavRoute.geometry.first
+                  : null))
         : null;
 
     if (widget.session.navigating && carPoint != null) {
       await _ensureCarImage(controller);
-      if (gen != _syncGen) return;
-      final carBearing = fix?.heading ?? widget.session.cameraBearing;
+      if (!mounted || !_styleReady) return;
+      final carBearing = (carOnRoad && snappedCarBearing != null)
+          ? ((fix?.speedMps ?? 0) > 1.5 && fix?.heading != null
+                ? fix!.heading!
+                : snappedCarBearing)
+          : (fix?.heading ?? widget.session.cameraBearing);
       await controller.addSymbol(
         SymbolOptions(
           geometry: LatLng(carPoint.latitude, carPoint.longitude),
@@ -277,7 +362,7 @@ class _InteractiveMapState extends State<InteractiveMap> {
         ),
         {'id': 'user-car'},
       );
-      if (gen != _syncGen) return;
+      if (!mounted || !_styleReady) return;
     } else if (fix != null) {
       final userLatLng = LatLng(fix.latitude, fix.longitude);
       await controller.addCircle(
@@ -299,7 +384,7 @@ class _InteractiveMapState extends State<InteractiveMap> {
           circleStrokeWidth: 3,
         ),
       );
-      if (gen != _syncGen) return;
+      if (!mounted || !_styleReady) return;
     }
   }
 
@@ -632,8 +717,10 @@ class _InteractiveMapState extends State<InteractiveMap> {
           _styleReady = true;
           _pinImageReady = false;
           _carImageReady = false;
+          _plateImages.clear();
+          _annotationSig = '';
           _appliedStyle = session.styleUrl;
-          _syncAnnotations();
+          _requestSync();
           _applyTerrain();
           _pushLocation();
           if (_appliedCamera != session.cameraToken) _applyCamera();

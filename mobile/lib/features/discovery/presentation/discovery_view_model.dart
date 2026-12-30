@@ -5,7 +5,7 @@ import 'package:sthavya_mobile/features/discovery/domain/discovery_models.dart';
 class DiscoveryViewModel extends ChangeNotifier {
   DiscoveryViewModel(this._repository)
     : query = DiscoveryQuery(
-        destinationLabel: DemoDestination.raipurSamples.first.label,
+        destinationLabel: '',
         latitude: DemoDestination.raipurSamples.first.latitude,
         longitude: DemoDestination.raipurSamples.first.longitude,
         startAt: _defaultStart(),
@@ -60,6 +60,11 @@ class DiscoveryViewModel extends ChangeNotifier {
       latitude: latitude,
       longitude: longitude,
     );
+    notifyListeners();
+  }
+
+  void clearDestinationLabel() {
+    query = query.copyWith(destinationLabel: '');
     notifyListeners();
   }
 

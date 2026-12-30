@@ -18,6 +18,10 @@ class GeoPoint {
 
   @override
   int get hashCode => Object.hash(latitude, longitude);
+
+  @override
+  String toString() =>
+      'GeoPoint(${latitude.toStringAsFixed(6)}, ${longitude.toStringAsFixed(6)})';
 }
 
 class PlaceSuggestion {
@@ -177,6 +181,40 @@ double distanceToPolylineMeters(GeoPoint point, List<GeoPoint> line) {
     if (distance < best) best = distance;
   }
   return best;
+}
+
+({GeoPoint point, double distanceMeters, int segmentIndex}) snapToPolyline(
+  GeoPoint point,
+  List<GeoPoint> line,
+) {
+  if (line.isEmpty) {
+    return (point: point, distanceMeters: double.infinity, segmentIndex: 0);
+  }
+  if (line.length == 1) {
+    return (
+      point: line.first,
+      distanceMeters: haversineMeters(point, line.first),
+      segmentIndex: 0,
+    );
+  }
+  var best = double.infinity;
+  var bestIndex = 0;
+  var bestT = 0.0;
+  for (var i = 0; i < line.length - 1; i++) {
+    final projected = _project(point, line[i], line[i + 1]);
+    if (projected.distance < best) {
+      best = projected.distance;
+      bestIndex = i;
+      bestT = projected.t;
+    }
+  }
+  final start = line[bestIndex];
+  final end = line[bestIndex + 1];
+  final snapped = GeoPoint(
+    start.latitude + (end.latitude - start.latitude) * bestT,
+    start.longitude + (end.longitude - start.longitude) * bestT,
+  );
+  return (point: snapped, distanceMeters: best, segmentIndex: bestIndex);
 }
 
 double remainingPolylineMeters(GeoPoint point, List<GeoPoint> line) {
