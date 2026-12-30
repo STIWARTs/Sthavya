@@ -27,8 +27,8 @@ class PickedLocationResult {
 
 /// Interactive MapLibre location picker for selecting a parking bay pin.
 ///
-/// The pin stays fixed in the center while the owner pans/zooms the map
-/// underneath, automatically reverse-geocoding the selected address.
+/// Features a live geocoding search bar, a blue-white current-location dot,
+/// working GPS recenter button, and automatic reverse geocoding.
 class LocationPickerScreen extends StatefulWidget {
   const LocationPickerScreen({
     this.initialLatitude,
@@ -49,33 +49,168 @@ class LocationPickerScreen extends StatefulWidget {
 class _LocationPickerScreenState extends State<LocationPickerScreen> {
   final GeocodingClient _geocoding = GeocodingClient();
   final LocationController _location = LocationController();
+  final TextEditingController _searchController = TextEditingController();
+  final FocusNode _searchFocus = FocusNode();
 
   MapLibreMapController? _mapController;
+  bool _styleReady = false;
+  Circle? _userDotHalo;
+  Circle? _userDotRing;
+  Circle? _userDotCore;
+  LocationFix? _userFix;
+
   late double _lat = widget.initialLatitude ?? LocationPickerScreen.defaultLat;
   late double _lng = widget.initialLongitude ?? LocationPickerScreen.defaultLng;
   String? _resolvedLabel;
   bool _resolving = false;
   bool _locatingGps = false;
-  Timer? _debounce;
+
+  List<PlaceSuggestion> _suggestions = const [];
+  bool _searching = false;
+  String? _searchError;
+  Timer? _reverseDebounce;
+  Timer? _searchDebounce;
   int _resolveGen = 0;
+  int _searchGen = 0;
+  bool _ignoreNextIdle = false;
 
   @override
   void initState() {
     super.initState();
     _scheduleReverseGeocode(_lat, _lng);
+    if (sthavyaNativeMapEnabled) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        unawaited(_fetchUserLocationSilently());
+      });
+    }
   }
 
   @override
   void dispose() {
-    _debounce?.cancel();
+    _reverseDebounce?.cancel();
+    _searchDebounce?.cancel();
+    _searchController.dispose();
+    _searchFocus.dispose();
     _geocoding.close();
     _location.dispose();
     super.dispose();
   }
 
+  Future<void> _fetchUserLocationSilently() async {
+    final fix = await _location.requestFix();
+    if (!mounted || fix == null) return;
+    _userFix = fix;
+    await _drawUserDot();
+  }
+
+  Future<void> _drawUserDot() async {
+    final controller = _mapController;
+    final fix = _userFix;
+    if (controller == null || !_styleReady || fix == null || !mounted) return;
+    final target = LatLng(fix.latitude, fix.longitude);
+
+    try {
+      if (_userDotHalo != null) {
+        await controller.updateCircle(
+          _userDotHalo!,
+          CircleOptions(geometry: target),
+        );
+        await controller.updateCircle(
+          _userDotRing!,
+          CircleOptions(geometry: target),
+        );
+        await controller.updateCircle(
+          _userDotCore!,
+          CircleOptions(geometry: target),
+        );
+      } else {
+        _userDotHalo = await controller.addCircle(
+          CircleOptions(
+            geometry: target,
+            circleRadius: 18,
+            circleColor: '#2563EB',
+            circleOpacity: 0.18,
+          ),
+        );
+        _userDotRing = await controller.addCircle(
+          CircleOptions(
+            geometry: target,
+            circleRadius: 9,
+            circleColor: '#FFFFFF',
+            circleOpacity: 1.0,
+          ),
+        );
+        _userDotCore = await controller.addCircle(
+          CircleOptions(
+            geometry: target,
+            circleRadius: 6.5,
+            circleColor: '#2563EB',
+            circleOpacity: 1.0,
+          ),
+        );
+      }
+    } catch (_) {
+      // Ignore transient style reload races.
+    }
+  }
+
+  void _onSearchChanged(String raw) {
+    _searchDebounce?.cancel();
+    final query = raw.trim();
+    if (query.isEmpty) {
+      setState(() {
+        _suggestions = const [];
+        _searching = false;
+        _searchError = null;
+      });
+      return;
+    }
+
+    setState(() {
+      _searching = true;
+      _searchError = null;
+    });
+
+    _searchDebounce = Timer(const Duration(milliseconds: 350), () async {
+      final gen = ++_searchGen;
+      try {
+        final remote = await _geocoding.search(query);
+        if (!mounted || gen != _searchGen) return;
+        setState(() {
+          _suggestions = remote;
+          _searching = false;
+          _searchError = remote.isEmpty ? 'No matching places found.' : null;
+        });
+      } catch (_) {
+        if (!mounted || gen != _searchGen) return;
+        setState(() {
+          _searching = false;
+          _searchError = 'Search unavailable right now. Check connection.';
+        });
+      }
+    });
+  }
+
+  Future<void> _selectSuggestion(PlaceSuggestion place) async {
+    _searchFocus.unfocus();
+    setState(() {
+      _searchController.text = place.label;
+      _suggestions = const [];
+      _searchError = null;
+      _lat = place.latitude;
+      _lng = place.longitude;
+      _resolvedLabel = place.label;
+      _resolving = false;
+    });
+    _ignoreNextIdle = true;
+    await _mapController?.animateCamera(
+      CameraUpdate.newLatLngZoom(LatLng(place.latitude, place.longitude), 16.5),
+    );
+  }
+
   void _scheduleReverseGeocode(double lat, double lng) {
-    _debounce?.cancel();
-    _debounce = Timer(const Duration(milliseconds: 450), () {
+    _reverseDebounce?.cancel();
+    _reverseDebounce = Timer(const Duration(milliseconds: 450), () {
       unawaited(_reverseGeocode(lat, lng));
     });
   }
@@ -97,6 +232,7 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
   }
 
   Future<void> _moveToGps() async {
+    _searchFocus.unfocus();
     setState(() => _locatingGps = true);
     try {
       final fix = await _location.requestFix();
@@ -107,14 +243,28 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
             content: Text(
               _location.message ?? 'Could not get your current GPS location.',
             ),
+            action: _location.status == LocationAccess.serviceDisabled
+                ? SnackBarAction(
+                    label: 'Settings',
+                    onPressed: _location.openLocationSettings,
+                  )
+                : _location.status == LocationAccess.deniedForever
+                ? SnackBarAction(
+                    label: 'Settings',
+                    onPressed: _location.openSettings,
+                  )
+                : null,
           ),
         );
         return;
       }
+      _userFix = fix;
       setState(() {
         _lat = fix.latitude;
         _lng = fix.longitude;
       });
+      await _drawUserDot();
+      _ignoreNextIdle = true;
       await _mapController?.animateCamera(
         CameraUpdate.newLatLngZoom(LatLng(fix.latitude, fix.longitude), 17),
       );
@@ -156,6 +306,8 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
     final styleUrl = isDark
         ? MapConfig.darkStyleUrl
         : MapConfig.lightStyleUrl;
+    final showSuggestions =
+        _suggestions.isNotEmpty || _searching || _searchError != null;
 
     return Scaffold(
       appBar: AppBar(
@@ -165,28 +317,47 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
         children: [
           Positioned.fill(
             child: sthavyaNativeMapEnabled
-                ? MapLibreMap(
-                    styleString: styleUrl,
-                    initialCameraPosition: CameraPosition(
-                      target: LatLng(_lat, _lng),
-                      zoom: 16,
-                    ),
-                    compassEnabled: false,
-                    trackCameraPosition: true,
-                    onMapCreated: (controller) => _mapController = controller,
-                    onCameraMove: (position) {
-                      _lat = position.target.latitude;
-                      _lng = position.target.longitude;
-                    },
-                    onCameraIdle: () {
-                      final target = _mapController?.cameraPosition?.target;
-                      if (target != null) {
-                        _lat = target.latitude;
-                        _lng = target.longitude;
+                ? GestureDetector(
+                    onTap: () {
+                      _searchFocus.unfocus();
+                      if (_suggestions.isNotEmpty) {
+                        setState(() => _suggestions = const []);
                       }
-                      if (mounted) setState(() {});
-                      _scheduleReverseGeocode(_lat, _lng);
                     },
+                    child: MapLibreMap(
+                      styleString: styleUrl,
+                      initialCameraPosition: CameraPosition(
+                        target: LatLng(_lat, _lng),
+                        zoom: 16,
+                      ),
+                      compassEnabled: false,
+                      trackCameraPosition: true,
+                      onMapCreated: (controller) => _mapController = controller,
+                      onStyleLoadedCallback: () {
+                        _styleReady = true;
+                        _userDotHalo = null;
+                        _userDotRing = null;
+                        _userDotCore = null;
+                        unawaited(_drawUserDot());
+                      },
+                      onCameraMove: (position) {
+                        _lat = position.target.latitude;
+                        _lng = position.target.longitude;
+                      },
+                      onCameraIdle: () {
+                        if (_ignoreNextIdle) {
+                          _ignoreNextIdle = false;
+                          return;
+                        }
+                        final target = _mapController?.cameraPosition?.target;
+                        if (target != null) {
+                          _lat = target.latitude;
+                          _lng = target.longitude;
+                        }
+                        if (mounted) setState(() {});
+                        _scheduleReverseGeocode(_lat, _lng);
+                      },
+                    ),
                   )
                 : ColoredBox(
                     color: SthavyaColors.surfaceMuted,
@@ -243,37 +414,144 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
               ),
             ),
           ),
-          // Instruction pill at top
+          // Floating live search bar + suggestions dropdown
           Positioned(
             top: SthavyaSpace.s3,
-            left: SthavyaSpace.s4,
-            right: SthavyaSpace.s4,
-            child: Center(
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 8,
-                ),
-                decoration: BoxDecoration(
+            left: SthavyaSpace.s3,
+            right: SthavyaSpace.s3,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Material(
                   color: t.surface,
-                  borderRadius: BorderRadius.circular(SthavyaRadius.pill),
-                  border: Border.all(color: t.line),
-                  boxShadow: const [
-                    BoxShadow(
-                      color: Color(0x1A000000),
-                      blurRadius: 8,
-                      offset: Offset(0, 2),
+                  borderRadius: BorderRadius.circular(SthavyaRadius.surface),
+                  elevation: 4,
+                  shadowColor: const Color(0x28000000),
+                  child: Container(
+                    decoration: BoxDecoration(
+                      borderRadius:
+                          BorderRadius.circular(SthavyaRadius.surface),
+                      border: Border.all(color: t.line),
                     ),
-                  ],
-                ),
-                child: Text(
-                  'Drag the map to place the pin at your bay entrance',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: t.ink,
-                    fontWeight: FontWeight.w500,
+                    child: TextField(
+                      key: const Key('picker-search-input'),
+                      controller: _searchController,
+                      focusNode: _searchFocus,
+                      textInputAction: TextInputAction.search,
+                      onChanged: _onSearchChanged,
+                      decoration: InputDecoration(
+                        hintText: 'Search area, landmark, or street...',
+                        filled: false,
+                        fillColor: Colors.transparent,
+                        border: InputBorder.none,
+                        enabledBorder: InputBorder.none,
+                        focusedBorder: InputBorder.none,
+                        errorBorder: InputBorder.none,
+                        disabledBorder: InputBorder.none,
+                        focusedErrorBorder: InputBorder.none,
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 14,
+                        ),
+                        prefixIcon: Icon(
+                          LucideIcons.search,
+                          size: 18,
+                          color: t.inkMuted,
+                        ),
+                        suffixIcon: _searching
+                            ? const Padding(
+                                padding: EdgeInsets.all(14),
+                                child: SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                ),
+                              )
+                            : _searchController.text.isNotEmpty
+                            ? IconButton(
+                                icon: Icon(
+                                  LucideIcons.x,
+                                  size: 18,
+                                  color: t.inkMuted,
+                                ),
+                                onPressed: () {
+                                  _searchController.clear();
+                                  _onSearchChanged('');
+                                },
+                              )
+                            : null,
+                      ),
+                    ),
                   ),
                 ),
-              ),
+                if (showSuggestions)
+                  Container(
+                    margin: const EdgeInsets.only(top: 6),
+                    constraints: const BoxConstraints(maxHeight: 240),
+                    decoration: BoxDecoration(
+                      color: t.surface,
+                      borderRadius: BorderRadius.circular(SthavyaRadius.card),
+                      border: Border.all(color: t.line),
+                      boxShadow: const [
+                        BoxShadow(
+                          color: Color(0x22000000),
+                          blurRadius: 12,
+                          offset: Offset(0, 4),
+                        ),
+                      ],
+                    ),
+                    child: _searchError != null && _suggestions.isEmpty
+                        ? Padding(
+                            padding: const EdgeInsets.all(SthavyaSpace.s4),
+                            child: Text(
+                              _searchError!,
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                          )
+                        : ListView.separated(
+                            shrinkWrap: true,
+                            padding: const EdgeInsets.symmetric(vertical: 4),
+                            itemCount: _suggestions.length,
+                            separatorBuilder: (_, _) =>
+                                Divider(height: 1, color: t.line),
+                            itemBuilder: (context, index) {
+                              final place = _suggestions[index];
+                              return ListTile(
+                                dense: true,
+                                leading: const Icon(
+                                  LucideIcons.mapPin,
+                                  size: 16,
+                                  color: SthavyaColors.primary,
+                                ),
+                                title: Text(
+                                  place.label,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(context).textTheme.bodyMedium
+                                      ?.copyWith(fontWeight: FontWeight.w500),
+                                ),
+                                subtitle:
+                                    place.subtitle == null ||
+                                        place.subtitle!.isEmpty
+                                    ? null
+                                    : Text(
+                                        place.subtitle!,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .bodySmall,
+                                      ),
+                                onTap: () => unawaited(
+                                  _selectSuggestion(place),
+                                ),
+                              );
+                            },
+                          ),
+                  ),
+              ],
             ),
           ),
           // GPS button
@@ -281,6 +559,7 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
             right: SthavyaSpace.s4,
             bottom: 188,
             child: FloatingActionButton.small(
+              key: const Key('picker-gps-btn'),
               heroTag: 'picker-gps',
               backgroundColor: t.surface,
               foregroundColor: SthavyaColors.primary,

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:image_picker/image_picker.dart';
@@ -43,6 +44,15 @@ class _ListingDraftFormScreenState extends State<ListingDraftFormScreen> {
     'SEDAN': 'Sedan',
     'SUV': 'SUV',
   };
+  static const _amenityOptions = [
+    'CCTV',
+    'Security guard',
+    'Gated entry',
+    'Well lit',
+    'EV charging',
+    '24×7 access',
+  ];
+  static const _fourWheelerTypes = {'HATCHBACK', 'SEDAN', 'SUV'};
   static const _maxUploadBytes = 5 * 1024 * 1024; // 5 MB limit matching storage bucket
 
   final _formKey = GlobalKey<FormState>();
@@ -60,6 +70,8 @@ class _ListingDraftFormScreenState extends State<ListingDraftFormScreen> {
   final _minimumMinutesController = TextEditingController(text: '60');
   late final ListingDraftFormViewModel _viewModel;
   final Set<String> _vehicleTypes = {};
+  final Set<String> _selectedAmenities = {};
+  final Map<String, List<int>> _localPhotoThumbs = {};
   final Map<int, ListingOperatingHours> _hours = {};
   int _currentStep = 0;
   String? _parkingType;
@@ -376,6 +388,59 @@ class _ListingDraftFormScreenState extends State<ListingDraftFormScreen> {
                 ],
               ),
               const SizedBox(height: SthavyaSpacing.lg),
+              Text(
+                'Compatible vehicles',
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
+              const SizedBox(height: SthavyaSpacing.sm),
+              Row(
+                children: [
+                  Expanded(
+                    child: _ParkingTypeCard(
+                      label: 'Two-wheeler',
+                      icon: LucideIcons.bike,
+                      selected: _vehicleTypes.contains('TWO_WHEELER'),
+                      onTap: () => setState(() {
+                        if (_vehicleTypes.contains('TWO_WHEELER')) {
+                          _vehicleTypes.remove('TWO_WHEELER');
+                        } else {
+                          _vehicleTypes.add('TWO_WHEELER');
+                        }
+                      }),
+                    ),
+                  ),
+                  const SizedBox(width: SthavyaSpacing.md),
+                  Expanded(
+                    child: _ParkingTypeCard(
+                      label: 'Four-wheeler',
+                      icon: LucideIcons.car,
+                      selected: _vehicleTypes.any(_fourWheelerTypes.contains),
+                      onTap: () => setState(() {
+                        if (_vehicleTypes.any(_fourWheelerTypes.contains)) {
+                          _vehicleTypes.removeAll(_fourWheelerTypes);
+                        } else {
+                          _vehicleTypes.addAll(_fourWheelerTypes);
+                        }
+                      }),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: SthavyaSpacing.lg),
+              Text(
+                'Bay dimensions',
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
+              const SizedBox(height: 4),
+              Text(
+                _vehicleTypes.any(_fourWheelerTypes.contains)
+                    ? 'Typical car bay: 4.8–5.5 m long × 2.4–2.8 m wide'
+                    : _vehicleTypes.contains('TWO_WHEELER')
+                    ? 'Typical two-wheeler bay: 2.0–2.4 m long × 0.9–1.2 m wide'
+                    : 'Enter usable length and width in metres',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              const SizedBox(height: SthavyaSpacing.sm),
               Row(
                 children: [
                   Expanded(
@@ -405,25 +470,25 @@ class _ListingDraftFormScreenState extends State<ListingDraftFormScreen> {
               ),
               const SizedBox(height: SthavyaSpacing.lg),
               Text(
-                'Compatible vehicles',
+                'Safety & amenities',
                 style: Theme.of(context).textTheme.titleSmall,
               ),
               const SizedBox(height: SthavyaSpacing.sm),
               Wrap(
                 spacing: SthavyaSpacing.sm,
                 runSpacing: SthavyaSpacing.sm,
-                children: _vehicleOptions.entries.map((entry) {
-                  final selected = _vehicleTypes.contains(entry.key);
+                children: _amenityOptions.map((amenity) {
+                  final selected = _selectedAmenities.contains(amenity);
                   return FilterChip(
-                    key: Key('vehicle-${entry.key}'),
-                    label: Text(entry.value),
+                    key: Key('amenity-$amenity'),
+                    label: Text(amenity),
                     selected: selected,
                     onSelected: (value) {
                       setState(() {
                         if (value) {
-                          _vehicleTypes.add(entry.key);
+                          _selectedAmenities.add(amenity);
                         } else {
-                          _vehicleTypes.remove(entry.key);
+                          _selectedAmenities.remove(amenity);
                         }
                       });
                     },
@@ -571,27 +636,40 @@ class _ListingDraftFormScreenState extends State<ListingDraftFormScreen> {
                       ),
                       child: Row(
                         children: [
-                          Container(
-                            width: 32,
-                            height: 32,
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              color: SthavyaColors.primarySoft,
+                          if (_localPhotoThumbs[_cleanFileName(photo.storagePath)]
+                              case final rawBytes?)
+                            ClipRRect(
                               borderRadius: BorderRadius.circular(8),
+                              child: Image.memory(
+                                Uint8List.fromList(rawBytes),
+                                width: 40,
+                                height: 40,
+                                fit: BoxFit.cover,
+                              ),
+                            )
+                          else
+                            Container(
+                              width: 40,
+                              height: 40,
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: SthavyaColors.primarySoft,
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Text(
+                                '#${photo.displayOrder}',
+                                style: SthavyaTheme.tabular(
+                                  Theme.of(context).textTheme.labelSmall ??
+                                      const TextStyle(),
+                                ).copyWith(color: SthavyaColors.primary),
+                              ),
                             ),
-                            child: Text(
-                              '#${photo.displayOrder}',
-                              style: SthavyaTheme.tabular(
-                                Theme.of(context).textTheme.labelSmall ??
-                                    const TextStyle(),
-                              ).copyWith(color: SthavyaColors.primary),
-                            ),
-                          ),
                           const SizedBox(width: SthavyaSpacing.md),
                           Expanded(
                             child: Text(
-                              photo.storagePath.split('/').last,
-                              style: Theme.of(context).textTheme.bodyMedium,
+                              _cleanFileName(photo.storagePath),
+                              style: Theme.of(context).textTheme.bodyMedium
+                                  ?.copyWith(fontWeight: FontWeight.w500),
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),
@@ -686,8 +764,9 @@ class _ListingDraftFormScreenState extends State<ListingDraftFormScreen> {
                         const SizedBox(width: SthavyaSpacing.sm),
                         Expanded(
                           child: Text(
-                            '${document.documentType} · ${document.storagePath.split('/').last}',
-                            style: Theme.of(context).textTheme.bodyMedium,
+                            _cleanFileName(document.storagePath),
+                            style: Theme.of(context).textTheme.bodyMedium
+                                ?.copyWith(fontWeight: FontWeight.w500),
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
@@ -963,12 +1042,32 @@ class _ListingDraftFormScreenState extends State<ListingDraftFormScreen> {
         : lower.endsWith('.webp')
         ? 'image/webp'
         : 'image/jpeg';
-    await _viewModel.uploadPhoto(
+    final ok = await _viewModel.uploadPhoto(
       listingId: listingId,
       bytes: bytes,
       fileName: picked.name,
       contentType: contentType,
     );
+    if (!mounted) return;
+    if (ok) {
+      _localPhotoThumbs[_sanitizeThumbKey(picked.name)] = bytes;
+      setState(() {});
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Photo uploaded: ${picked.name} (${(bytes.length / 1024).round()} KB)',
+          ),
+        ),
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            _viewModel.errorMessage ?? 'Could not upload photo. Please try again.',
+          ),
+        ),
+      );
+    }
   }
 
   Future<void> _removePhoto(ListingPhoto photo) async {
@@ -1018,13 +1117,33 @@ class _ListingDraftFormScreenState extends State<ListingDraftFormScreen> {
         : lower.endsWith('.webp')
         ? 'image/webp'
         : 'image/jpeg';
-    await _viewModel.uploadDocument(
+    final ok = await _viewModel.uploadDocument(
       listingId: listingId,
       bytes: bytes,
       fileName: file.name,
       contentType: contentType,
       documentType: 'AUTHORITY',
     );
+    if (!mounted) return;
+    if (ok) {
+      setState(() {});
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Document attached: ${file.name} (${(bytes.length / 1024).round()} KB)',
+          ),
+        ),
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            _viewModel.errorMessage ??
+                'Could not upload document. Please try again.',
+          ),
+        ),
+      );
+    }
   }
 
   Future<void> _removeDocument(ListingDocument document) async {
@@ -1189,12 +1308,31 @@ class _ListingDraftFormScreenState extends State<ListingDraftFormScreen> {
     });
   }
 
+  String _sanitizeThumbKey(String raw) =>
+      raw.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
+
+  String _cleanFileName(String storagePath) {
+    final base = storagePath.split('/').last;
+    final stripped = base.replaceFirst(RegExp(r'^\d{10,}-'), '');
+    return stripped.isEmpty ? base : stripped;
+  }
+
+  String? _composeDescription() {
+    final base = _descriptionController.text.trim();
+    if (_selectedAmenities.isEmpty) {
+      return base.isEmpty ? null : base;
+    }
+    final amenitiesLine = 'Features: ${_selectedAmenities.join(', ')}';
+    if (base.isEmpty) return amenitiesLine;
+    return '$base\n\n$amenitiesLine';
+  }
+
   ListingDraftInput _buildInput() {
     final latitudeText = _latitudeController.text.trim();
     final longitudeText = _longitudeController.text.trim();
     return ListingDraftInput(
       title: _optionalText(_titleController),
-      description: _optionalText(_descriptionController),
+      description: _composeDescription(),
       addressPrivate: _optionalText(_addressController),
       locality: _optionalText(_localityController),
       latitude: latitudeText.isEmpty ? null : double.parse(latitudeText),
@@ -1280,7 +1418,7 @@ class _ListingDraftFormScreenState extends State<ListingDraftFormScreen> {
 
   void _handleViewModelChanged() {
     final draft = _viewModel.draft;
-    if (draft != null && !_draftLoaded) {
+    if (draft != null && !_draftLoaded && widget.listingId != null) {
       _populate(draft);
     }
   }
@@ -1288,7 +1426,20 @@ class _ListingDraftFormScreenState extends State<ListingDraftFormScreen> {
   void _populate(ListingDraft draft) {
     _draftLoaded = true;
     _titleController.text = draft.title ?? '';
-    _descriptionController.text = draft.description ?? '';
+    final rawDesc = draft.description ?? '';
+    _selectedAmenities.clear();
+    final featMatch = RegExp(r'(?:^|\n\n)Features:\s*(.+)$').firstMatch(rawDesc);
+    if (featMatch != null) {
+      final parsed = featMatch
+          .group(1)!
+          .split(',')
+          .map((e) => e.trim())
+          .where((e) => e.isNotEmpty);
+      _selectedAmenities.addAll(parsed);
+      _descriptionController.text = rawDesc.substring(0, featMatch.start).trim();
+    } else {
+      _descriptionController.text = rawDesc;
+    }
     _addressController.text = draft.addressPrivate ?? '';
     _localityController.text = draft.locality ?? '';
     _latitudeController.text = draft.latitude?.toString() ?? '';
