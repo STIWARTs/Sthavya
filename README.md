@@ -105,6 +105,8 @@ flowchart LR
 
 ## Screenshots
 
+> **Note:** These screenshots are from an earlier version of STHAVYA. The app is actively updated with new UI, 3D navigation, avatars, and features—please install the latest release APK or run the app directly to see the current interface.
+
 ### Driver App
 
 | Sign In | Map (Light) | Map (Dark) | Search & Trip Editor |
