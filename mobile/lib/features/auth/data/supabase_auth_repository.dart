@@ -71,10 +71,20 @@ class SupabaseAuthRepository implements AuthRepository {
     await _client.auth.updateUser(UserAttributes(password: password));
   }
 
+  @override
+  Future<AuthAccount> enableOwnerMode() async {
+    await _client.rpc<String>('enable_owner_mode');
+    final user = _client.auth.currentUser;
+    if (user == null) {
+      throw const AuthException('Please sign in again.');
+    }
+    return _loadAccount(user.id, user.email ?? '');
+  }
+
   Future<AuthAccount> _loadAccount(String id, String email) async {
     final profile = await _client
         .from('profiles')
-        .select('account_type, full_name')
+        .select('account_type, full_name, avatar_key')
         .eq('id', id)
         .single();
 
@@ -89,6 +99,7 @@ class SupabaseAuthRepository implements AuthRepository {
       email: email,
       fullName: profile['full_name'] as String,
       accountType: accountType,
+      avatarKey: profile['avatar_key'] as String?,
     );
   }
 }

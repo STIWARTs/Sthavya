@@ -149,7 +149,6 @@ Widget _app(ListingDraftRepository repository) => MaterialApp(
     body: OwnerListingsSection(
       fullName: 'DEMO Owner',
       repository: repository,
-      onSwitchToDriver: () {},
     ),
   ),
 );

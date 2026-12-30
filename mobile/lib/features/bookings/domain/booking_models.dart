@@ -20,6 +20,7 @@ class BookingRecord {
     this.driverName,
     this.driverPhone,
     this.driverEmail,
+    this.driverAvatarKey,
   });
 
   final String id;
@@ -40,6 +41,7 @@ class BookingRecord {
   final String? driverName;
   final String? driverPhone;
   final String? driverEmail;
+  final String? driverAvatarKey;
 
   bool get isUpcoming => status == 'CONFIRMED' || status == 'CHECKED_IN';
 
@@ -66,6 +68,7 @@ class BookingRecord {
       driverName: value['driver_name'] as String?,
       driverPhone: value['driver_phone'] as String?,
       driverEmail: value['driver_email'] as String?,
+      driverAvatarKey: value['driver_avatar_key'] as String?,
     );
   }
 }
