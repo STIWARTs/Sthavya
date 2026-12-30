@@ -66,6 +66,7 @@ class MapSession extends ChangeNotifier {
   GeoPoint? destination;
   String? destinationLabel;
   GeoPoint? routeOrigin;
+  GeoPoint? _routeDestination;
   RoutePlan? route;
   bool _preNav3d = false;
   int alternativeIndex = 0;
@@ -167,7 +168,8 @@ class MapSession extends ChangeNotifier {
   void onSearchChanged(String query) {
     _debounce?.cancel();
     if (query.trim().isEmpty) {
-      suggestions = [_recentSuggestion()];
+      final recent = _recentSuggestion();
+      suggestions = recent != null ? [recent] : const [];
       suggestionsLoading = false;
       suggestionsError = null;
       notifyListeners();
@@ -204,22 +206,12 @@ class MapSession extends ChangeNotifier {
     });
   }
 
-  PlaceSuggestion _recentSuggestion() {
-    if (lastSearched case final recent?) {
-      return recent;
-    }
-    return const PlaceSuggestion(
-      label: DemoParkingPreview.title,
-      subtitle: 'Last searched · Civil Lines, Raipur',
-      latitude: DemoParkingPreview.latitude,
-      longitude: DemoParkingPreview.longitude,
-      source: PlaceSource.savedDemo,
-    );
-  }
+  PlaceSuggestion? _recentSuggestion() => lastSearched;
 
   void showRecentSuggestions() {
     _debounce?.cancel();
-    suggestions = [_recentSuggestion()];
+    final recent = _recentSuggestion();
+    suggestions = recent != null ? [recent] : const [];
     suggestionsLoading = false;
     suggestionsError = null;
     notifyListeners();
@@ -349,16 +341,16 @@ class MapSession extends ChangeNotifier {
     }
     var gps = location.fix ?? await location.requestFix();
     GeoPoint? originPoint;
-    if (gps != null && haversineMeters(gps.point, target) <= 50000) {
+    if (gps != null) {
       originPoint = gps.point;
     } else if (fallbackOrigin != null &&
         haversineMeters(fallbackOrigin, target) >= 15) {
       originPoint = fallbackOrigin;
-    } else if (gps != null) {
-      originPoint = gps.point;
     }
     if (originPoint == null) {
       route = null;
+      routeOrigin = null;
+      _routeDestination = null;
       routeError =
           location.message ??
           'Current GPS location is unavailable, so no route was drawn.';
@@ -366,6 +358,7 @@ class MapSession extends ChangeNotifier {
       return;
     }
     routeOrigin = originPoint;
+    _routeDestination = target;
     routeLoading = true;
     routeError = null;
     notifyListeners();
@@ -417,12 +410,20 @@ class MapSession extends ChangeNotifier {
   }
 
   Future<void> startNavigation({GeoPoint? fallbackOrigin}) async {
-    if (destination == null) {
+    final target = destination;
+    if (target == null) {
       navMessage = 'Select a parking bay first.';
       notifyListeners();
       return;
     }
-    if (route == null) {
+    final liveGps = location.fix;
+    final destChanged =
+        _routeDestination == null ||
+        haversineMeters(_routeDestination!, target) > 15;
+    final originStale =
+        liveGps != null &&
+        (routeOrigin == null || haversineMeters(routeOrigin!, liveGps.point) > 100);
+    if (route == null || destChanged || originStale) {
       await calculateRoute(fallbackOrigin: fallbackOrigin, fitCamera: false);
     }
     final active = activeRoute;
@@ -432,27 +433,30 @@ class MapSession extends ChangeNotifier {
       return;
     }
 
-    final startPoint =
-        (location.fix != null &&
-            haversineMeters(location.fix!.point, destination!) <= 50000)
-        ? location.fix!.point
-        : (routeOrigin ?? active.geometry.first);
-    // Look ~60m ahead along the route so the camera faces down the actual road,
-    // not a tiny 3m roundabout/driveway stub.
-    GeoPoint lookTarget = destination!;
-    double acc = 0;
-    for (var i = 0; i < active.geometry.length - 1; i++) {
-      acc += haversineMeters(active.geometry[i], active.geometry[i + 1]);
-      if (acc >= 60) {
-        lookTarget = active.geometry[i + 1];
-        break;
+    final rawStart = location.fix?.point ?? routeOrigin ?? active.geometry.first;
+    final snapped = snapToPolyline(rawStart, active.geometry);
+    final isOnRoad = snapped.distanceMeters <= 25;
+    final startPoint = isOnRoad ? snapped.point : rawStart;
+
+    // Look ~60m ahead along the route from the snapped road position so the
+    // camera faces cleanly down the actual road.
+    GeoPoint lookTarget = active.geometry.last;
+    if (isOnRoad) {
+      double acc = 0;
+      var from = snapped.point;
+      for (var i = snapped.segmentIndex + 1; i < active.geometry.length; i++) {
+        final next = active.geometry[i];
+        acc += haversineMeters(from, next);
+        lookTarget = next;
+        from = next;
+        if (acc >= 60) break;
       }
-      lookTarget = active.geometry[i + 1];
+    } else {
+      lookTarget = active.geometry.first;
     }
+
     final initialBearing =
-        (location.fix != null &&
-            location.fix!.heading != null &&
-            haversineMeters(location.fix!.point, destination!) <= 50000)
+        (isOnRoad && location.fix?.heading != null && (location.fix?.speedMps ?? 0) > 1.5)
         ? location.fix!.heading!
         : bearingDegrees(startPoint, lookTarget);
 
@@ -464,20 +468,32 @@ class MapSession extends ChangeNotifier {
     if (style != MapStyleChoice.streets) {
       style = MapStyleChoice.streets;
     }
-    // Offset camera slightly ahead of the car so the car sits cleanly in the lower third.
-    final camLat = startPoint.latitude + (lookTarget.latitude - startPoint.latitude) * 0.35;
-    final camLng = startPoint.longitude + (lookTarget.longitude - startPoint.longitude) * 0.35;
-    cameraLat = camLat;
-    cameraLng = camLng;
-    cameraZoom = 17.2;
-    cameraTilt = 56;
-    cameraBearing = initialBearing;
-    cameraFit = const [];
+    if (isOnRoad) {
+      // Offset camera slightly ahead so the car sits in the lower-middle of the screen.
+      final camLat =
+          startPoint.latitude + (lookTarget.latitude - startPoint.latitude) * 0.35;
+      final camLng =
+          startPoint.longitude + (lookTarget.longitude - startPoint.longitude) * 0.35;
+      cameraLat = camLat;
+      cameraLng = camLng;
+      cameraZoom = 17.2;
+      cameraTilt = 56;
+      cameraBearing = initialBearing;
+      cameraFit = const [];
+    } else {
+      // User is off the mapped road network (e.g. inside a village lane or compound).
+      // Frame both the user's car and the start of the mapped road so nothing looks cut off.
+      cameraLat = (startPoint.latitude + active.geometry.first.latitude) / 2;
+      cameraLng = (startPoint.longitude + active.geometry.first.longitude) / 2;
+      cameraZoom = 16.0;
+      cameraTilt = 40;
+      cameraBearing = initialBearing;
+      cameraFit = [startPoint, active.geometry.first];
+    }
     cameraToken++;
     notifyListeners();
 
-    if (location.fix != null &&
-        haversineMeters(location.fix!.point, destination!) <= 50000) {
+    if (location.fix != null) {
       await location.startTracking();
     }
   }
@@ -498,6 +514,7 @@ class MapSession extends ChangeNotifier {
   void clearRoute() {
     route = null;
     routeOrigin = null;
+    _routeDestination = null;
     routeError = null;
     alternativeIndex = 0;
     navigating = false;
@@ -527,15 +544,30 @@ class MapSession extends ChangeNotifier {
       }
     }
     if (follow) {
+      final active = activeRoute;
+      final snapped = (active != null && active.geometry.length >= 2)
+          ? snapToPolyline(fix.point, active.geometry)
+          : null;
+      final carPos = (snapped != null && snapped.distanceMeters <= 25)
+          ? snapped.point
+          : fix.point;
       final heading =
-          fix.heading ??
-          (_previousFix == null
-              ? null
-              : bearingDegrees(_previousFix!, fix.point));
-      cameraLat = fix.latitude;
-      cameraLng = fix.longitude;
-      cameraZoom = 17;
-      cameraTilt = is3d ? 58 : 45;
+          (fix.speedMps ?? 0) > 1.5 && fix.heading != null
+          ? fix.heading
+          : (snapped != null &&
+                    snapped.distanceMeters <= 25 &&
+                    snapped.segmentIndex + 1 < active!.geometry.length
+                ? bearingDegrees(
+                    carPos,
+                    active.geometry[snapped.segmentIndex + 1],
+                  )
+                : (_previousFix == null
+                      ? null
+                      : bearingDegrees(_previousFix!, fix.point)));
+      cameraLat = carPos.latitude;
+      cameraLng = carPos.longitude;
+      cameraZoom = 17.2;
+      cameraTilt = is3d ? 56 : 45;
       cameraBearing = heading ?? cameraBearing;
       cameraFit = const [];
       cameraToken++;
