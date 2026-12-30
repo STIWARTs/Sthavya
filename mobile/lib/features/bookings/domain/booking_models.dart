@@ -17,6 +17,9 @@ class BookingRecord {
     this.addressPrivate,
     this.accessInstructions,
     this.cancellationReason,
+    this.driverName,
+    this.driverPhone,
+    this.driverEmail,
   });
 
   final String id;
@@ -34,6 +37,9 @@ class BookingRecord {
   final String? addressPrivate;
   final String? accessInstructions;
   final String? cancellationReason;
+  final String? driverName;
+  final String? driverPhone;
+  final String? driverEmail;
 
   bool get isUpcoming => status == 'CONFIRMED' || status == 'CHECKED_IN';
 
@@ -57,6 +63,9 @@ class BookingRecord {
       addressPrivate: value['address_private'] as String?,
       accessInstructions: value['access_instructions'] as String?,
       cancellationReason: value['cancellation_reason'] as String?,
+      driverName: value['driver_name'] as String?,
+      driverPhone: value['driver_phone'] as String?,
+      driverEmail: value['driver_email'] as String?,
     );
   }
 }

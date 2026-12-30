@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:skeletonizer/skeletonizer.dart';
@@ -16,7 +17,16 @@ class OwnerBookingsScreen extends StatefulWidget {
 }
 
 class _OwnerBookingsScreenState extends State<OwnerBookingsScreen> {
+  static const _statusFilters = <({String? value, String label})>[
+    (value: null, label: 'All'),
+    (value: 'CONFIRMED', label: 'Confirmed'),
+    (value: 'CHECKED_IN', label: 'Checked in'),
+    (value: 'COMPLETED', label: 'Completed'),
+    (value: 'CANCELLED', label: 'Cancelled'),
+  ];
+
   List<BookingRecord> _bookings = const [];
+  String? _statusFilter;
   bool _loading = true;
   String? _error;
 
@@ -41,119 +51,280 @@ class _OwnerBookingsScreenState extends State<OwnerBookingsScreen> {
     }
   }
 
+  List<BookingRecord> get _filteredBookings {
+    final filter = _statusFilter;
+    if (filter == null) return _bookings;
+    return _bookings.where((b) => b.status == filter).toList(growable: false);
+  }
+
   @override
   Widget build(BuildContext context) {
-    return ListView(
-      padding: const EdgeInsets.all(SthavyaSpacing.lg),
-      children: [
-        Text(
-          'Owner bookings',
-          style: Theme.of(context).textTheme.headlineMedium,
-        ),
-        const SizedBox(height: 4),
-        Text(
-          'Verify driver arrival by booking reference and complete checkout.',
-          style: Theme.of(context).textTheme.bodyMedium,
-        ),
-        const SizedBox(height: SthavyaSpacing.lg),
-        if (_loading)
-          Skeletonizer(
-            enabled: true,
-            child: SthavyaCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'DEMO Covered Bay',
-                    style: Theme.of(context).textTheme.titleMedium,
+    final t = SthavyaTokens.of(context);
+    final visible = _filteredBookings;
+
+    return RefreshIndicator(
+      onRefresh: _load,
+      child: ListView(
+        padding: const EdgeInsets.all(SthavyaSpacing.lg),
+        children: [
+          Text(
+            'Owner bookings',
+            style: Theme.of(context).textTheme.headlineMedium,
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'View driver details, verify arrival by booking reference, and complete checkout.',
+            style: Theme.of(context).textTheme.bodyMedium,
+          ),
+          const SizedBox(height: SthavyaSpacing.md),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (final filter in _statusFilters) ...[
+                  ChoiceChip(
+                    key: Key('owner-filter-${filter.value ?? 'ALL'}'),
+                    label: Text(filter.label),
+                    selected: _statusFilter == filter.value,
+                    selectedColor: t.primaryFill,
+                    labelStyle: TextStyle(
+                      color: _statusFilter == filter.value
+                          ? t.primaryOnFill
+                          : t.ink,
+                      fontWeight: FontWeight.w600,
+                    ),
+                    onSelected: (_) =>
+                        setState(() => _statusFilter = filter.value),
                   ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'CONFIRMED · ₹60',
-                    style: Theme.of(context).textTheme.bodyMedium,
-                  ),
+                  const SizedBox(width: SthavyaSpacing.sm),
                 ],
-              ),
+              ],
             ),
-          )
-        else if (_error case final msg?)
-          SthavyaNoticeBanner(
-            message: msg,
-            isError: true,
-            action: TextButton(onPressed: _load, child: const Text('Retry')),
-          )
-        else if (_bookings.isEmpty)
-          const SthavyaEmptyState(
-            title: 'No reservations yet',
-            description: 'Approved listings will receive driver bookings here for check-in and checkout.',
-          )
-        else
-          ..._bookings.map(
-            (booking) => Padding(
-              padding: const EdgeInsets.only(bottom: SthavyaSpacing.md),
+          ),
+          const SizedBox(height: SthavyaSpacing.lg),
+          if (_loading)
+            Skeletonizer(
+              enabled: true,
               child: SthavyaCard(
-                key: Key('owner-booking-${booking.id}'),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      children: [
-                        SthavyaStatusBadge(status: booking.status),
-                        const Spacer(),
-                        Text(
-                          '₹${(booking.amountPaise / 100).toStringAsFixed(0)}',
-                          style: SthavyaTheme.tabular(
-                            Theme.of(context).textTheme.titleMedium ??
-                                const TextStyle(),
-                          ).copyWith(color: SthavyaColors.primary),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: SthavyaSpacing.md),
                     Text(
-                      booking.listingTitle ?? 'DEMO Parking Bay',
+                      'Covered Bay',
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 8),
                     Text(
-                      '${booking.vehicleType} · ${booking.locality ?? 'Raipur'}',
+                      'CONFIRMED · ₹60',
                       style: Theme.of(context).textTheme.bodyMedium,
-                    ),
-                    const SizedBox(height: SthavyaSpacing.md),
-                    Wrap(
-                      spacing: SthavyaSpacing.sm,
-                      runSpacing: SthavyaSpacing.sm,
-                      children: [
-                        if (booking.status == 'CONFIRMED')
-                          FilledButton.icon(
-                            key: Key('check-in-${booking.id}'),
-                            onPressed: () => _openCheckInSheet(booking),
-                            icon: const Icon(LucideIcons.scanLine, size: 16),
-                            label: const Text('Check in'),
-                          ),
-                        if (booking.status == 'CHECKED_IN')
-                          FilledButton.icon(
-                            key: Key('complete-${booking.id}'),
-                            onPressed: () => _complete(booking),
-                            icon: const Icon(LucideIcons.circleCheck, size: 16),
-                            label: const Text('Complete checkout'),
-                          ),
-                        if (booking.status == 'CONFIRMED' &&
-                            booking.endAt.isBefore(DateTime.now()))
-                          OutlinedButton(
-                            key: Key('no-show-${booking.id}'),
-                            onPressed: () => _markNoShow(booking),
-                            child: const Text('Mark no-show'),
-                          ),
-                      ],
                     ),
                   ],
                 ),
               ),
+            )
+          else if (_error case final msg?)
+            SthavyaNoticeBanner(
+              message: msg,
+              isError: true,
+              action: TextButton(onPressed: _load, child: const Text('Retry')),
+            )
+          else if (visible.isEmpty)
+            SthavyaEmptyState(
+              title: _statusFilter == null
+                  ? 'No reservations yet'
+                  : 'No matching bookings',
+              description: _statusFilter == null
+                  ? 'Approved listings will receive driver bookings here for check-in and checkout.'
+                  : 'Try switching the status filter to view other reservations.',
+            )
+          else
+            ...visible.map(
+              (booking) => Padding(
+                padding: const EdgeInsets.only(bottom: SthavyaSpacing.md),
+                child: _OwnerBookingCard(
+                  booking: booking,
+                  onOpenDetails: () => _openDetailsSheet(booking),
+                  onCheckIn: () => _openCheckInSheet(booking),
+                  onComplete: () => _complete(booking),
+                  onMarkNoShow: () => _markNoShow(booking),
+                ),
+              ),
             ),
-          ),
-      ],
+        ],
+      ),
     );
+  }
+
+  Future<void> _openDetailsSheet(BookingRecord booking) async {
+    final t = SthavyaTokens.of(context);
+    final driverLabel = (booking.driverName?.trim().isNotEmpty ?? false)
+        ? booking.driverName!.trim()
+        : 'Driver';
+    final phone = booking.driverPhone?.trim();
+    final email = booking.driverEmail?.trim();
+    final durationHours = booking.endAt.difference(booking.startAt).inMinutes / 60;
+    final durationText = durationHours == durationHours.roundToDouble()
+        ? '${durationHours.round()} hr${durationHours.round() == 1 ? '' : 's'}'
+        : '${durationHours.toStringAsFixed(1)} hrs';
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      backgroundColor: t.surface,
+      builder: (ctx) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  SthavyaStatusBadge(status: booking.status),
+                  const Spacer(),
+                  Text(
+                    '₹${(booking.amountPaise / 100).toStringAsFixed(0)}',
+                    style: SthavyaTheme.tabular(
+                      Theme.of(ctx).textTheme.headlineSmall ?? const TextStyle(),
+                    ).copyWith(color: t.primaryFill),
+                  ),
+                ],
+              ),
+              const SizedBox(height: SthavyaSpacing.md),
+              Text(
+                booking.listingTitle ?? 'Parking Bay',
+                style: Theme.of(ctx).textTheme.titleLarge,
+              ),
+              const SizedBox(height: 4),
+              Text(
+                booking.locality ?? 'Raipur',
+                style: Theme.of(ctx).textTheme.bodyMedium?.copyWith(color: t.inkMuted),
+              ),
+              const SizedBox(height: SthavyaSpacing.lg),
+              _DetailSectionCard(
+                title: 'Driver details',
+                children: [
+                  _DetailRow(
+                    icon: LucideIcons.user,
+                    label: 'Name',
+                    value: driverLabel,
+                  ),
+                  _DetailRow(
+                    icon: LucideIcons.car,
+                    label: 'Vehicle type',
+                    value: _prettyVehicle(booking.vehicleType),
+                  ),
+                  if (phone != null && phone.isNotEmpty)
+                    _DetailRow(
+                      icon: LucideIcons.phone,
+                      label: 'Phone',
+                      value: phone,
+                      onCopy: () => _copyValue(ctx, phone, 'Phone number copied'),
+                    ),
+                  if (email != null && email.isNotEmpty)
+                    _DetailRow(
+                      icon: LucideIcons.mail,
+                      label: 'Email',
+                      value: email,
+                      onCopy: () => _copyValue(ctx, email, 'Email copied'),
+                    ),
+                  if ((phone == null || phone.isEmpty) &&
+                      (email == null || email.isEmpty))
+                    Text(
+                      'No phone or email shared by this driver yet.',
+                      style: Theme.of(ctx)
+                          .textTheme
+                          .bodySmall
+                          ?.copyWith(color: t.inkMuted),
+                    ),
+                ],
+              ),
+              const SizedBox(height: SthavyaSpacing.md),
+              _DetailSectionCard(
+                title: 'Booking schedule',
+                children: [
+                  _DetailRow(
+                    icon: LucideIcons.calendar,
+                    label: 'Start (IST)',
+                    value: _formatIstDateTime(booking.startAt),
+                  ),
+                  _DetailRow(
+                    icon: LucideIcons.clock,
+                    label: 'End (IST)',
+                    value: _formatIstDateTime(booking.endAt),
+                  ),
+                  _DetailRow(
+                    icon: LucideIcons.timer,
+                    label: 'Duration',
+                    value: durationText,
+                  ),
+                  _DetailRow(
+                    icon: LucideIcons.hash,
+                    label: 'Reference',
+                    value: booking.bookingCode,
+                    onCopy: () => _copyValue(
+                      ctx,
+                      booking.bookingCode,
+                      'Booking reference copied',
+                    ),
+                  ),
+                  if (booking.cancellationReason != null &&
+                      booking.cancellationReason!.trim().isNotEmpty)
+                    _DetailRow(
+                      icon: LucideIcons.info,
+                      label: 'Cancellation reason',
+                      value: booking.cancellationReason!.trim(),
+                    ),
+                ],
+              ),
+              const SizedBox(height: SthavyaSpacing.lg),
+              if (booking.status == 'CONFIRMED') ...[
+                FilledButton.icon(
+                  onPressed: () {
+                    Navigator.of(ctx).pop();
+                    _openCheckInSheet(booking);
+                  },
+                  icon: const Icon(LucideIcons.scanLine, size: 16),
+                  label: const Text('Check in driver'),
+                ),
+                if (booking.endAt.isBefore(DateTime.now())) ...[
+                  const SizedBox(height: SthavyaSpacing.sm),
+                  OutlinedButton(
+                    onPressed: () {
+                      Navigator.of(ctx).pop();
+                      _markNoShow(booking);
+                    },
+                    child: const Text('Mark no-show'),
+                  ),
+                ],
+              ] else if (booking.status == 'CHECKED_IN')
+                FilledButton.icon(
+                  onPressed: () {
+                    Navigator.of(ctx).pop();
+                    _complete(booking);
+                  },
+                  icon: const Icon(LucideIcons.circleCheck, size: 16),
+                  label: const Text('Complete checkout'),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _copyValue(
+    BuildContext context,
+    String value,
+    String message,
+  ) async {
+    await Clipboard.setData(ClipboardData(text: value));
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(message)),
+      );
+    }
   }
 
   Future<void> _openCheckInSheet(BookingRecord booking) async {
@@ -248,4 +419,302 @@ class _OwnerBookingsScreenState extends State<OwnerBookingsScreen> {
       }
     }
   }
+}
+
+class _OwnerBookingCard extends StatelessWidget {
+  const _OwnerBookingCard({
+    required this.booking,
+    required this.onOpenDetails,
+    required this.onCheckIn,
+    required this.onComplete,
+    required this.onMarkNoShow,
+  });
+
+  final BookingRecord booking;
+  final VoidCallback onOpenDetails;
+  final VoidCallback onCheckIn;
+  final VoidCallback onComplete;
+  final VoidCallback onMarkNoShow;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = SthavyaTokens.of(context);
+    final driverName = (booking.driverName?.trim().isNotEmpty ?? false)
+        ? booking.driverName!.trim()
+        : 'Driver';
+    final contact = (booking.driverPhone?.trim().isNotEmpty ?? false)
+        ? booking.driverPhone!.trim()
+        : (booking.driverEmail?.trim().isNotEmpty ?? false)
+            ? booking.driverEmail!.trim()
+            : null;
+    final initial = driverName.substring(0, 1).toUpperCase();
+
+    return SthavyaCard(
+      key: Key('owner-booking-${booking.id}'),
+      onTap: onOpenDetails,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              SthavyaStatusBadge(status: booking.status),
+              const Spacer(),
+              Text(
+                '₹${(booking.amountPaise / 100).toStringAsFixed(0)}',
+                style: SthavyaTheme.tabular(
+                  Theme.of(context).textTheme.titleMedium ?? const TextStyle(),
+                ).copyWith(color: t.primaryFill),
+              ),
+            ],
+          ),
+          const SizedBox(height: SthavyaSpacing.md),
+          Text(
+            booking.listingTitle ?? 'Parking Bay',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 4),
+          Text(
+            '${_prettyVehicle(booking.vehicleType)} · ${booking.locality ?? 'Raipur'}',
+            style: Theme.of(context).textTheme.bodyMedium,
+          ),
+          const SizedBox(height: 4),
+          Row(
+            children: [
+              Icon(LucideIcons.clock, size: 14, color: t.inkMuted),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  _formatIstWindow(booking.startAt, booking.endAt),
+                  style: SthavyaTheme.tabular(
+                    Theme.of(context).textTheme.bodySmall ?? const TextStyle(),
+                  ).copyWith(color: t.inkMuted),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: SthavyaSpacing.sm),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              color: t.sunken,
+              borderRadius: BorderRadius.circular(SthavyaRadius.surface),
+              border: Border.all(color: t.line),
+            ),
+            child: Row(
+              children: [
+                CircleAvatar(
+                  radius: 16,
+                  backgroundColor: t.primaryFill.withValues(alpha: 0.12),
+                  child: Text(
+                    initial,
+                    style: TextStyle(
+                      color: t.primaryFill,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 13,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        driverName,
+                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      if (contact != null)
+                        Text(
+                          contact,
+                          style: SthavyaTheme.tabular(
+                            Theme.of(context).textTheme.bodySmall ??
+                                const TextStyle(),
+                          ).copyWith(color: t.inkMuted),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                    ],
+                  ),
+                ),
+                Icon(LucideIcons.chevronRight, size: 16, color: t.inkMuted),
+              ],
+            ),
+          ),
+          const SizedBox(height: SthavyaSpacing.md),
+          Wrap(
+            spacing: SthavyaSpacing.sm,
+            runSpacing: SthavyaSpacing.sm,
+            children: [
+              OutlinedButton.icon(
+                key: Key('driver-details-${booking.id}'),
+                onPressed: onOpenDetails,
+                icon: const Icon(LucideIcons.user, size: 16),
+                label: const Text('Driver details'),
+              ),
+              if (booking.status == 'CONFIRMED')
+                FilledButton.icon(
+                  key: Key('check-in-${booking.id}'),
+                  onPressed: onCheckIn,
+                  icon: const Icon(LucideIcons.scanLine, size: 16),
+                  label: const Text('Check in'),
+                ),
+              if (booking.status == 'CHECKED_IN')
+                FilledButton.icon(
+                  key: Key('complete-${booking.id}'),
+                  onPressed: onComplete,
+                  icon: const Icon(LucideIcons.circleCheck, size: 16),
+                  label: const Text('Complete checkout'),
+                ),
+              if (booking.status == 'CONFIRMED' &&
+                  booking.endAt.isBefore(DateTime.now()))
+                OutlinedButton(
+                  key: Key('no-show-${booking.id}'),
+                  onPressed: onMarkNoShow,
+                  child: const Text('Mark no-show'),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DetailSectionCard extends StatelessWidget {
+  const _DetailSectionCard({required this.title, required this.children});
+
+  final String title;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = SthavyaTokens.of(context);
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: t.sunken,
+        borderRadius: BorderRadius.circular(SthavyaRadius.surface),
+        border: Border.all(color: t.line),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+          ),
+          const SizedBox(height: 10),
+          for (var i = 0; i < children.length; i++) ...[
+            children[i],
+            if (i != children.length - 1) const SizedBox(height: 10),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _DetailRow extends StatelessWidget {
+  const _DetailRow({
+    required this.icon,
+    required this.label,
+    required this.value,
+    this.onCopy,
+  });
+
+  final IconData icon;
+  final String label;
+  final String value;
+  final VoidCallback? onCopy;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = SthavyaTokens.of(context);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 2),
+          child: Icon(icon, size: 15, color: t.inkMuted),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                label,
+                style: Theme.of(context)
+                    .textTheme
+                    .labelSmall
+                    ?.copyWith(color: t.inkMuted),
+              ),
+              const SizedBox(height: 1),
+              Text(
+                value,
+                style: SthavyaTheme.tabular(
+                  Theme.of(context).textTheme.bodyMedium ?? const TextStyle(),
+                ).copyWith(color: t.ink, fontWeight: FontWeight.w500),
+              ),
+            ],
+          ),
+        ),
+        if (onCopy != null)
+          IconButton(
+            tooltip: 'Copy $label',
+            icon: Icon(LucideIcons.copy, size: 16, color: t.primaryFill),
+            visualDensity: VisualDensity.compact,
+            onPressed: onCopy,
+          ),
+      ],
+    );
+  }
+}
+
+String _prettyVehicle(String raw) {
+  switch (raw) {
+    case 'TWO_WHEELER':
+      return '2-wheeler';
+    case 'HATCHBACK':
+      return 'Hatchback';
+    case 'SEDAN':
+      return 'Sedan';
+    case 'SUV':
+      return 'SUV';
+    default:
+      return raw;
+  }
+}
+
+String _formatIstDateTime(DateTime dt) {
+  const months = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
+  final ist = dt.toUtc().add(const Duration(hours: 5, minutes: 30));
+  final hour24 = ist.hour;
+  final period = hour24 >= 12 ? 'PM' : 'AM';
+  final hour12 = hour24 % 12 == 0 ? 12 : hour24 % 12;
+  final minute = ist.minute.toString().padLeft(2, '0');
+  return '${ist.day} ${months[ist.month - 1]}, $hour12:$minute $period';
+}
+
+String _formatIstWindow(DateTime start, DateTime end) {
+  return '${_formatIstDateTime(start)} – ${_formatIstDateTime(end)} IST';
 }
