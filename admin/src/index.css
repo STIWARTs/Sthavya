@@ -179,6 +179,30 @@
   margin-right: 6px;
 }
 
+/* Subtle, unobtrusive scrollbars across admin panel */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--line) 85%, transparent) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background-color: color-mix(in srgb, var(--line) 85%, transparent);
+  border-radius: 999px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background-color: color-mix(in srgb, var(--ink-500) 40%, transparent);
+}
+
 .shadow-float {
   box-shadow: var(--shadow-float);
 }

@@ -61,17 +61,14 @@ describe("ReviewQueuePage", () => {
       expect(onNotify).toHaveBeenCalledWith("Listing approved");
     });
 
-    await user.type(reasonInput, "Operational review");
-    await user.click(screen.getByRole("button", { name: "Suspend listing" }));
-
-    const dialog = await screen.findByRole("dialog");
-    await user.click(
-      within(dialog).getByRole("button", { name: "Suspend listing" }),
-    );
-
-    await waitFor(() => {
-      expect(onNotify).toHaveBeenCalledWith("Listing suspended");
-    });
+    expect(screen.getByText("Approved & live")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Reject listing" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Suspend listing" }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Reason (required)")).not.toBeInTheDocument();
   });
 
   it("rejects a pending listing after confirm dialog", async () => {
