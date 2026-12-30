@@ -99,8 +99,6 @@ class _OwnerBookingsScreenState extends State<OwnerBookingsScreen> {
                     Row(
                       children: [
                         SthavyaStatusBadge(status: booking.status),
-                        const SizedBox(width: 8),
-                        if (booking.isDemo) const SthavyaDemoBadge(),
                         const Spacer(),
                         Text(
                           '₹${(booking.amountPaise / 100).toStringAsFixed(0)}',

@@ -322,10 +322,6 @@ class _ParkingOrbitScreenState extends State<ParkingOrbitScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (widget.isDemo) ...[
-                  const SthavyaDemoBadge(),
-                  const SizedBox(height: 8),
-                ],
                 Text(
                   widget.title,
                   style: Theme.of(context).textTheme.headlineSmall,

@@ -92,8 +92,6 @@ class _BookingReviewScreenState extends State<BookingReviewScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const SthavyaDemoBadge(label: 'DEMO booking'),
-                      const SizedBox(height: SthavyaSpacing.md),
                       Text(
                         l.title,
                         style: Theme.of(context).textTheme.headlineSmall,

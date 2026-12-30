@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:sthavya_mobile/app/home_screen.dart';
 import 'package:sthavya_mobile/app/theme/sthavya_theme.dart';
+import 'package:sthavya_mobile/app/widgets/park_in_intro_screen.dart';
 import 'package:sthavya_mobile/features/auth/data/auth_repository.dart';
 import 'package:sthavya_mobile/features/auth/presentation/auth_screen.dart';
 import 'package:sthavya_mobile/features/auth/presentation/auth_view_model.dart';
@@ -18,6 +19,7 @@ class SthavyaApp extends StatefulWidget {
     this.bookingRepository,
     this.ownerOperationsRepository,
     this.useSystemFont = false,
+    this.showIntro = true,
     super.key,
   });
 
@@ -27,6 +29,7 @@ class SthavyaApp extends StatefulWidget {
   final BookingRepository? bookingRepository;
   final OwnerOperationsRepository? ownerOperationsRepository;
   final bool useSystemFont;
+  final bool showIntro;
 
   @override
   State<SthavyaApp> createState() => _SthavyaAppState();
@@ -35,6 +38,8 @@ class SthavyaApp extends StatefulWidget {
 class _SthavyaAppState extends State<SthavyaApp> {
   late final AuthViewModel _viewModel;
   ThemeMode _themeMode = ThemeMode.system;
+  late bool _showIntroOverlay = widget.showIntro;
+  bool _introExiting = false;
 
   @override
   void initState() {
@@ -46,10 +51,45 @@ class _SthavyaAppState extends State<SthavyaApp> {
     setState(() => _themeMode = mode);
   }
 
+  void _dismissIntro(bool disableAnimations) {
+    if (!mounted || _introExiting) return;
+    if (disableAnimations) {
+      setState(() {
+        _introExiting = true;
+        _showIntroOverlay = false;
+      });
+      return;
+    }
+    setState(() => _introExiting = true);
+  }
+
   @override
   void dispose() {
     _viewModel.dispose();
     super.dispose();
+  }
+
+  Widget _buildAppHome() {
+    if (!_viewModel.isInitialized) {
+      return const ColoredBox(color: Colors.white);
+    }
+    if (_viewModel.isPasswordRecovery) {
+      return PasswordUpdateScreen(viewModel: _viewModel);
+    }
+    final account = _viewModel.account;
+    if (account != null) {
+      return HomeScreen(
+        account: account,
+        viewModel: _viewModel,
+        listingDraftRepository: widget.listingDraftRepository,
+        discoveryRepository: widget.discoveryRepository,
+        bookingRepository: widget.bookingRepository,
+        ownerOperationsRepository: widget.ownerOperationsRepository,
+        themeMode: _themeMode,
+        onThemeModeChanged: _setThemeMode,
+      );
+    }
+    return AuthScreen(viewModel: _viewModel);
   }
 
   @override
@@ -60,31 +100,39 @@ class _SthavyaAppState extends State<SthavyaApp> {
       theme: SthavyaTheme.light(useSystemFont: widget.useSystemFont),
       darkTheme: SthavyaTheme.dark(useSystemFont: widget.useSystemFont),
       themeMode: _themeMode,
-      home: AnimatedBuilder(
-        animation: _viewModel,
-        builder: (context, _) {
-          if (!_viewModel.isInitialized) {
-            return const Scaffold(
-              body: Center(child: CircularProgressIndicator()),
-            );
-          }
-          if (_viewModel.isPasswordRecovery) {
-            return PasswordUpdateScreen(viewModel: _viewModel);
-          }
-          final account = _viewModel.account;
-          if (account != null) {
-            return HomeScreen(
-              account: account,
-              viewModel: _viewModel,
-              listingDraftRepository: widget.listingDraftRepository,
-              discoveryRepository: widget.discoveryRepository,
-              bookingRepository: widget.bookingRepository,
-              ownerOperationsRepository: widget.ownerOperationsRepository,
-              themeMode: _themeMode,
-              onThemeModeChanged: _setThemeMode,
-            );
-          }
-          return AuthScreen(viewModel: _viewModel);
+      home: Builder(
+        builder: (innerContext) {
+          final disableAnimations =
+              MediaQuery.disableAnimationsOf(innerContext);
+          return AnimatedBuilder(
+            animation: _viewModel,
+            builder: (context, _) {
+              return Stack(
+                fit: StackFit.expand,
+                children: [
+                  _buildAppHome(),
+                  if (_showIntroOverlay)
+                    IgnorePointer(
+                      ignoring: _introExiting,
+                      child: AnimatedOpacity(
+                        opacity: _introExiting ? 0.0 : 1.0,
+                        duration: const Duration(milliseconds: 350),
+                        curve: Curves.easeOut,
+                        onEnd: () {
+                          if (_introExiting && mounted) {
+                            setState(() => _showIntroOverlay = false);
+                          }
+                        },
+                        child: ParkInIntroScreen(
+                          isDataReady: _viewModel.isInitialized,
+                          onComplete: () => _dismissIntro(disableAnimations),
+                        ),
+                      ),
+                    ),
+                ],
+              );
+            },
+          );
         },
       ),
     );

@@ -90,37 +90,11 @@ class _OwnerListingsSectionState extends State<OwnerListingsSection> {
               ],
             ).sthavyaFadeSlide(context),
             if (!widget.compactHeader) ...[
-              const SizedBox(height: SthavyaSpacing.lg),
-              Row(
-                children: [
-                  Expanded(
-                    child: _MetricTile(
-                      label: 'Drafts',
-                      value: '$draftCount',
-                      icon: LucideIcons.filePenLine,
-                    ),
-                  ),
-                  const SizedBox(width: SthavyaSpacing.sm),
-                  Expanded(
-                    child: _MetricTile(
-                      label: 'Pending',
-                      value: '$reviewCount',
-                      icon: LucideIcons.clock,
-                      accentColor: SthavyaColors.pending,
-                      accentSoft: SthavyaColors.pendingSoft,
-                    ),
-                  ),
-                  const SizedBox(width: SthavyaSpacing.sm),
-                  Expanded(
-                    child: _MetricTile(
-                      label: 'Approved',
-                      value: '$liveCount',
-                      icon: LucideIcons.circleCheck,
-                      accentColor: SthavyaColors.success,
-                      accentSoft: SthavyaColors.successSoft,
-                    ),
-                  ),
-                ],
+              const SizedBox(height: SthavyaSpacing.md),
+              _ListingSummaryStrip(
+                draftCount: draftCount,
+                pendingCount: reviewCount,
+                approvedCount: liveCount,
               ).sthavyaFadeSlide(
                 context,
                 delay: const Duration(milliseconds: 50),
@@ -247,8 +221,6 @@ class _OwnerListingsSectionState extends State<OwnerListingsSection> {
           Row(
             children: [
               SthavyaStatusBadge(status: draft.status),
-              const SizedBox(width: SthavyaSpacing.sm),
-              if (draft.isDemo) const SthavyaDemoBadge(),
               const Spacer(),
               if (editable)
                 const Icon(
@@ -363,45 +335,116 @@ class _OwnerListingsSectionState extends State<OwnerListingsSection> {
   }
 }
 
-class _MetricTile extends StatelessWidget {
-  const _MetricTile({
-    required this.label,
-    required this.value,
-    required this.icon,
-    this.accentColor = SthavyaColors.primary,
-    this.accentSoft = SthavyaColors.primarySoft,
+class _ListingSummaryStrip extends StatelessWidget {
+  const _ListingSummaryStrip({
+    required this.draftCount,
+    required this.pendingCount,
+    required this.approvedCount,
   });
 
-  final String label;
-  final String value;
-  final IconData icon;
-  final Color accentColor;
-  final Color accentSoft;
+  final int draftCount;
+  final int pendingCount;
+  final int approvedCount;
 
   @override
   Widget build(BuildContext context) {
-    return SthavyaCard(
-      padding: const EdgeInsets.all(SthavyaSpacing.md),
+    final t = SthavyaTokens.of(context);
+    return Container(
+      decoration: BoxDecoration(
+        color: t.surface,
+        borderRadius: BorderRadius.circular(SthavyaRadius.card),
+        border: Border.all(color: t.line),
+      ),
+      padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 6),
+      child: IntrinsicHeight(
+        child: Row(
+          children: [
+            Expanded(
+              child: _SummaryCell(
+                label: 'Drafts',
+                count: draftCount,
+                dotColor: t.inkMuted,
+              ),
+            ),
+            VerticalDivider(width: 1, thickness: 1, color: t.line),
+            Expanded(
+              child: _SummaryCell(
+                label: 'Pending',
+                count: pendingCount,
+                dotColor: SthavyaColors.pending,
+              ),
+            ),
+            VerticalDivider(width: 1, thickness: 1, color: t.line),
+            Expanded(
+              child: _SummaryCell(
+                label: 'Approved',
+                count: approvedCount,
+                dotColor: SthavyaColors.success,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SummaryCell extends StatelessWidget {
+  const _SummaryCell({
+    required this.label,
+    required this.count,
+    required this.dotColor,
+  });
+
+  final String label;
+  final int count;
+  final Color dotColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = SthavyaTokens.of(context);
+    final isZero = count == 0;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 10),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Container(
-            width: 30,
-            height: 30,
-            decoration: BoxDecoration(
-              color: accentSoft,
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Icon(icon, size: 15, color: accentColor),
-          ),
-          const SizedBox(height: SthavyaSpacing.sm),
           Text(
-            value,
+            '$count',
             style: SthavyaTheme.tabular(
-              Theme.of(context).textTheme.headlineSmall ?? const TextStyle(),
+              Theme.of(context).textTheme.headlineMedium ?? const TextStyle(),
+            ).copyWith(
+              color: isZero ? t.inkMuted : t.ink,
+              fontSize: 26,
+              fontWeight: FontWeight.w700,
+              height: 1.05,
             ),
           ),
-          Text(label, style: Theme.of(context).textTheme.bodySmall),
+          const SizedBox(height: 6),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 6,
+                height: 6,
+                decoration: BoxDecoration(
+                  color: isZero ? dotColor.withValues(alpha: 0.45) : dotColor,
+                  shape: BoxShape.circle,
+                ),
+              ),
+              const SizedBox(width: 5),
+              Text(
+                label,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: t.inkSoft,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
+                  height: 1.1,
+                ),
+              ),
+            ],
+          ),
         ],
       ),
     );

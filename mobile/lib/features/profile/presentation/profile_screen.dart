@@ -85,7 +85,6 @@ class ProfileScreen extends StatelessWidget {
                         account.fullName,
                         style: Theme.of(context).textTheme.titleLarge,
                       ),
-                      const SthavyaDemoBadge(),
                     ],
                   ),
                   const SizedBox(height: 2),

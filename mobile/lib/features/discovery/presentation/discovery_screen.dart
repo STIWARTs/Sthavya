@@ -403,9 +403,7 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
                             ),
                           ),
                         ),
-                      )
-                    else
-                      const SthavyaDemoBadge(),
+                      ),
                   ],
                 ),
               ),
@@ -850,7 +848,6 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
                         cleanTitle,
                         style: Theme.of(context).textTheme.titleLarge,
                       ),
-                      if (isDemo) const SthavyaDemoBadge(),
                     ],
                   ),
                   const SizedBox(height: 2),
@@ -1465,7 +1462,6 @@ class _ResultRowCard extends StatelessWidget {
                       cleanTitle,
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
-                    if (listing.isDemo) const SthavyaDemoBadge(),
                   ],
                 ),
                 const SizedBox(height: 2),
