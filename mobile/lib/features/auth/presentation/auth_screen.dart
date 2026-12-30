@@ -69,8 +69,6 @@ class _AuthScreenState extends State<AuthScreen> {
                         style: Theme.of(context).textTheme.headlineLarge
                             ?.copyWith(letterSpacing: -0.3),
                       ),
-                      const SizedBox(height: 6),
-                      const SthavyaDemoBadge(label: 'DEMO'),
                     ],
                   ).sthavyaFadeSlide(context),
                   const SizedBox(height: SthavyaSpacing.xxl),

@@ -110,7 +110,6 @@ class _ListingDetailScreenState extends State<ListingDetailScreen> {
                               spacing: SthavyaSpacing.sm,
                               runSpacing: SthavyaSpacing.xs,
                               children: [
-                                if (l.isDemo) const SthavyaDemoBadge(),
                                 const SthavyaStatusBadge(status: 'APPROVED'),
                               ],
                             ),

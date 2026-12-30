@@ -379,9 +379,6 @@ function AdminConsole({
             )}
             {isDark ? "Light mode" : "Dark mode"}
           </button>
-          <span className="demo-stamp">
-            {isLive ? "LIVE LOCAL" : "DEMO DATA"}
-          </span>
           {onSignOut && (
             <button
               type="button"

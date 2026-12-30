@@ -239,10 +239,6 @@ class _BookingTicketCard extends StatelessWidget {
                             style: Theme.of(context).textTheme.titleMedium,
                           ),
                         ),
-                        if (booking.isDemo) ...[
-                          const SizedBox(width: 8),
-                          const SthavyaDemoBadge(),
-                        ],
                       ],
                     ),
                     const SizedBox(height: 2),
