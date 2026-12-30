@@ -39,9 +39,10 @@ class RoutingClient {
     final uri = Uri.parse('$_baseUrl$path').replace(
       queryParameters: const {
         'overview': 'full',
-        'geometries': 'polyline',
+        'geometries': 'polyline6',
         'steps': 'true',
         'alternatives': 'true',
+        'continue_straight': 'false',
       },
     );
     final response = await _http
@@ -79,7 +80,7 @@ RoutePlan parseOsrm(Map<String, dynamic> json, TravelMode mode) {
     final distance = route['distance'];
     final duration = route['duration'];
     if (geometry is! String || distance is! num || duration is! num) continue;
-    final points = decodePolyline(geometry);
+    final points = decodePolyline(geometry, precision: 6);
     if (points.length < 2) continue;
     alternatives.add(
       RouteAlternative(

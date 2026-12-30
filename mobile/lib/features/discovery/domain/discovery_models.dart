@@ -55,7 +55,7 @@ class DiscoveryQuery {
     required this.startAt,
     required this.endAt,
     this.vehicleType = 'SEDAN',
-    this.radiusM = 3000,
+    this.radiusM = 5000,
     this.parkingType,
     this.maxHourlyRatePaise,
     this.sort = 'NEAREST',
@@ -168,6 +168,8 @@ class DiscoveryListing {
     required this.quoteAmountPaise,
     required this.photos,
     required this.isDemo,
+    this.isAvailable = true,
+    this.occupiedUntil,
   });
 
   final String id;
@@ -184,12 +186,15 @@ class DiscoveryListing {
   final int quoteAmountPaise;
   final List<DiscoveryPhoto> photos;
   final bool isDemo;
+  final bool isAvailable;
+  final DateTime? occupiedUntil;
 
   factory DiscoveryListing.fromJson(Object? value) {
     if (value is! Map<String, dynamic>) {
       throw const FormatException('Discovery listing must be an object.');
     }
     final loc = value['approximate_location'] as Map<String, dynamic>;
+    final occRaw = value['occupied_until'];
     return DiscoveryListing(
       id: value['id'] as String,
       title: (value['title'] as String?) ?? 'Parking bay',
@@ -209,8 +214,20 @@ class DiscoveryListing {
           .map(DiscoveryPhoto.fromJson)
           .toList(growable: false),
       isDemo: (value['is_demo'] as bool?) ?? true,
+      isAvailable: (value['is_available'] as bool?) ?? true,
+      occupiedUntil: occRaw is String ? DateTime.tryParse(occRaw) : null,
     );
   }
+}
+
+/// Formats a UTC/ISO instant into readable IST clock time (e.g. `12:00 PM`).
+String formatIstClock(DateTime instant) {
+  final ist = instant.toUtc().add(const Duration(hours: 5, minutes: 30));
+  final hour24 = ist.hour;
+  final hour12 = hour24 == 0 ? 12 : (hour24 > 12 ? hour24 - 12 : hour24);
+  final min = ist.minute.toString().padLeft(2, '0');
+  final ampm = hour24 >= 12 ? 'PM' : 'AM';
+  return '$hour12:$min $ampm';
 }
 
 class DiscoveryListingDetail {
@@ -232,6 +249,8 @@ class DiscoveryListingDetail {
     required this.photos,
     required this.isDemo,
     this.quoteAmountPaise,
+    this.isAvailable = true,
+    this.occupiedUntil,
   });
 
   final String id;
@@ -251,12 +270,15 @@ class DiscoveryListingDetail {
   final List<ListingOperatingHours> hours;
   final List<DiscoveryPhoto> photos;
   final bool isDemo;
+  final bool isAvailable;
+  final DateTime? occupiedUntil;
 
   factory DiscoveryListingDetail.fromJson(Object? value) {
     if (value is! Map<String, dynamic>) {
       throw const FormatException('Listing detail must be an object.');
     }
     final loc = value['approximate_location'] as Map<String, dynamic>;
+    final occRaw = value['occupied_until'];
     return DiscoveryListingDetail(
       id: value['id'] as String,
       title: (value['title'] as String?) ?? 'Parking bay',
@@ -281,6 +303,8 @@ class DiscoveryListingDetail {
           .map(DiscoveryPhoto.fromJson)
           .toList(growable: false),
       isDemo: (value['is_demo'] as bool?) ?? true,
+      isAvailable: (value['is_available'] as bool?) ?? true,
+      occupiedUntil: occRaw is String ? DateTime.tryParse(occRaw) : null,
     );
   }
 }
