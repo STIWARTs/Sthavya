@@ -1,6 +1,7 @@
 import 'dart:async';
-import 'dart:typed_data';
+import 'dart:io';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
@@ -9,6 +10,7 @@ import 'package:sthavya_mobile/app/widgets/sthavya_widgets.dart';
 import 'package:sthavya_mobile/features/listings/data/listing_draft_repository.dart';
 import 'package:sthavya_mobile/features/listings/domain/listing_draft.dart';
 import 'package:sthavya_mobile/features/listings/presentation/listing_draft_view_models.dart';
+import 'package:sthavya_mobile/features/listings/presentation/location_picker_sheet.dart';
 
 class ListingDraftFormScreen extends StatefulWidget {
   const ListingDraftFormScreen({
@@ -41,13 +43,7 @@ class _ListingDraftFormScreenState extends State<ListingDraftFormScreen> {
     'SEDAN': 'Sedan',
     'SUV': 'SUV',
   };
-  static final _samplePngBytes = Uint8List.fromList(const [
-    137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, //
-    0, 0, 0, 1, 0, 0, 0, 1, 8, 2, 0, 0, 0, 144, 119, 83, 222, 0,
-    0, 0, 12, 73, 68, 65, 84, 8, 215, 99, 248, 207, 192, 0, 0, 3,
-    1, 1, 0, 24, 221, 141, 176, 0, 0, 0, 0, 73, 69, 78, 68, 174,
-    66, 96, 130,
-  ]);
+  static const _maxUploadBytes = 5 * 1024 * 1024; // 5 MB limit matching storage bucket
 
   final _formKey = GlobalKey<FormState>();
   final _imagePicker = ImagePicker();
@@ -225,65 +221,109 @@ class _ListingDraftFormScreenState extends State<ListingDraftFormScreen> {
                 prefixIcon: LucideIcons.house,
               ),
               const SizedBox(height: SthavyaSpacing.md),
-              Row(
-                children: [
-                  Expanded(
-                    child: _textField(
-                      controller: _latitudeController,
-                      key: const Key('listing-latitude'),
-                      label: 'Latitude',
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
-                        signed: true,
-                      ),
-                      validator: (value) =>
-                          _validateCoordinate(value, -90, 90, 'Latitude'),
-                    ),
-                  ),
-                  const SizedBox(width: SthavyaSpacing.md),
-                  Expanded(
-                    child: _textField(
-                      controller: _longitudeController,
-                      key: const Key('listing-longitude'),
-                      label: 'Longitude',
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
-                        signed: true,
-                      ),
-                      validator: (value) =>
-                          _validateCoordinate(value, -180, 180, 'Longitude'),
-                    ),
-                  ),
-                ],
-              ),
+              _buildMapPinSelector(context),
               if (_locationError case final error?) _fieldError(error),
-              const SizedBox(height: SthavyaSpacing.md),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: ActionChip(
-                  avatar: const Icon(
-                    LucideIcons.navigation,
-                    size: 14,
-                    color: SthavyaColors.primary,
-                  ),
-                  label: const Text('Use sample Raipur coords'),
-                  onPressed: () {
-                    setState(() {
-                      if (_localityController.text.trim().isEmpty) {
-                        _localityController.text = 'Civil Lines, Raipur';
-                      }
-                      _latitudeController.text = '21.2414';
-                      _longitudeController.text = '81.6487';
-                      _locationError = null;
-                    });
-                  },
-                ),
-              ),
             ],
           ),
         ),
       ],
     );
+  }
+
+  Widget _buildMapPinSelector(BuildContext context) {
+    final t = SthavyaTokens.of(context);
+    final hasCoords =
+        _latitudeController.text.trim().isNotEmpty &&
+        _longitudeController.text.trim().isNotEmpty;
+    return Container(
+      padding: const EdgeInsets.all(SthavyaSpacing.md),
+      decoration: BoxDecoration(
+        color: t.surface,
+        borderRadius: BorderRadius.circular(SthavyaRadius.card),
+        border: Border.all(
+          color: hasCoords ? SthavyaColors.primary : t.line,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: SthavyaColors.primarySoft,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: const Icon(
+                  LucideIcons.mapPin,
+                  size: 18,
+                  color: SthavyaColors.primary,
+                ),
+              ),
+              const SizedBox(width: SthavyaSpacing.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      hasCoords ? 'Pin selected on map' : 'Bay map location',
+                      style: Theme.of(context).textTheme.titleSmall,
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      hasCoords
+                          ? '${_latitudeController.text}, ${_longitudeController.text}'
+                          : 'Tap below to drop a pin at your parking spot',
+                      style: SthavyaTheme.tabular(
+                        Theme.of(context).textTheme.bodySmall ??
+                            const TextStyle(),
+                      ).copyWith(color: t.inkMuted),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: SthavyaSpacing.md),
+          FilledButton.icon(
+            key: const Key('open-location-picker'),
+            onPressed: _openLocationPicker,
+            icon: const Icon(LucideIcons.map, size: 18),
+            label: Text(hasCoords ? 'Change pin on map' : 'Select on map'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _openLocationPicker() async {
+    final initialLat = double.tryParse(_latitudeController.text.trim());
+    final initialLng = double.tryParse(_longitudeController.text.trim());
+    final picked = await Navigator.of(context).push<PickedLocationResult>(
+      MaterialPageRoute<PickedLocationResult>(
+        builder: (_) => LocationPickerScreen(
+          initialLatitude: initialLat,
+          initialLongitude: initialLng,
+        ),
+      ),
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _latitudeController.text = picked.latitude.toStringAsFixed(6);
+      _longitudeController.text = picked.longitude.toStringAsFixed(6);
+      if (_localityController.text.trim().isEmpty &&
+          picked.locality != null &&
+          picked.locality!.isNotEmpty) {
+        _localityController.text = picked.locality!;
+      }
+      if (_addressController.text.trim().isEmpty &&
+          picked.address != null &&
+          picked.address!.isNotEmpty) {
+        _addressController.text = picked.address!;
+      }
+      _locationError = null;
+    });
   }
 
   Widget _buildDetailsStep(BuildContext context) {
@@ -587,20 +627,23 @@ class _ListingDraftFormScreenState extends State<ListingDraftFormScreen> {
                               color: Colors.white,
                             ),
                           )
-                        : const Icon(LucideIcons.camera, size: 18),
-                    label: const Text('Add photo'),
+                        : const Icon(LucideIcons.imagePlus, size: 18),
+                    label: const Text('Gallery'),
                   ),
-                  ActionChip(
-                    key: const Key('add-demo-photo'),
-                    avatar: const Icon(
-                      LucideIcons.sparkles,
-                      size: 14,
-                      color: SthavyaColors.primary,
-                    ),
-                    label: const Text('Add DEMO bay photo'),
-                    onPressed: canAddMore ? _addDemoPhoto : null,
+                  OutlinedButton.icon(
+                    key: const Key('capture-listing-photo'),
+                    onPressed: canAddMore
+                        ? () => _pickAndUploadPhoto(source: ImageSource.camera)
+                        : null,
+                    icon: const Icon(LucideIcons.camera, size: 18),
+                    label: const Text('Camera'),
                   ),
                 ],
+              ),
+              const SizedBox(height: SthavyaSpacing.xs),
+              Text(
+                'Photos are automatically compressed (max 5 MB each, up to 5 photos).',
+                style: Theme.of(context).textTheme.bodySmall,
               ),
             ],
           ),
@@ -611,12 +654,12 @@ class _ListingDraftFormScreenState extends State<ListingDraftFormScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                'Optional synthetic attachment',
+                'Supporting document (PDF or image)',
                 style: Theme.of(context).textTheme.titleMedium,
               ),
               const SizedBox(height: 4),
               Text(
-                'Do not upload real identity documents. DEMO attachments only.',
+                'Upload proof of parking permission (electricity bill, society NOC, or rent agreement). Max 5 MB.',
                 style: Theme.of(context).textTheme.bodyMedium,
               ),
               const SizedBox(height: SthavyaSpacing.md),
@@ -666,12 +709,12 @@ class _ListingDraftFormScreenState extends State<ListingDraftFormScreen> {
               Align(
                 alignment: Alignment.centerLeft,
                 child: OutlinedButton.icon(
-                  key: const Key('add-demo-document'),
+                  key: const Key('upload-document'),
                   onPressed: _viewModel.isMutatingMedia
                       ? null
-                      : _addDemoDocument,
-                  icon: const Icon(LucideIcons.paperclip, size: 16),
-                  label: const Text('Attach DEMO authority note'),
+                      : _pickAndUploadDocument,
+                  icon: const Icon(LucideIcons.fileUp, size: 16),
+                  label: const Text('Upload PDF / document'),
                 ),
               ),
             ],
@@ -756,7 +799,7 @@ class _ListingDraftFormScreenState extends State<ListingDraftFormScreen> {
               style: Theme.of(context).textTheme.titleSmall,
             ),
             subtitle: Text(
-              'I declare permission to list this bay for the DEMO. Admin review checks completeness only and does not establish property title.',
+              'I confirm I have permission to list this parking space. Admin verification checks listing completeness and documents before going live.',
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ),
@@ -891,15 +934,29 @@ class _ListingDraftFormScreenState extends State<ListingDraftFormScreen> {
     return saved ? _viewModel.draft?.id : null;
   }
 
-  Future<void> _pickAndUploadPhoto() async {
+  Future<void> _pickAndUploadPhoto({
+    ImageSource source = ImageSource.gallery,
+  }) async {
     final picked = await _imagePicker.pickImage(
-      source: ImageSource.gallery,
-      imageQuality: 85,
+      source: source,
+      maxWidth: 1600,
+      maxHeight: 1600,
+      imageQuality: 78,
     );
     if (picked == null || !mounted) return;
+    final bytes = await picked.readAsBytes();
+    if (bytes.length > _maxUploadBytes) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Photo must be 5 MB or smaller after compression.'),
+          ),
+        );
+      }
+      return;
+    }
     final listingId = await _ensureSavedDraft();
     if (listingId == null || !mounted) return;
-    final bytes = await picked.readAsBytes();
     final lower = picked.name.toLowerCase();
     final contentType = lower.endsWith('.png')
         ? 'image/png'
@@ -914,35 +971,58 @@ class _ListingDraftFormScreenState extends State<ListingDraftFormScreen> {
     );
   }
 
-  Future<void> _addDemoPhoto() async {
-    final listingId = await _ensureSavedDraft();
-    if (listingId == null || !mounted) return;
-    final nextNum = (_viewModel.draft?.photos.length ?? 0) + 1;
-    await _viewModel.uploadPhoto(
-      listingId: listingId,
-      bytes: _samplePngBytes,
-      fileName: 'demo-bay-$nextNum.png',
-      contentType: 'image/png',
-    );
-  }
-
   Future<void> _removePhoto(ListingPhoto photo) async {
     final listingId = _activeListingId;
     if (listingId == null) return;
     await _viewModel.removePhoto(listingId: listingId, photo: photo);
   }
 
-  Future<void> _addDemoDocument() async {
+  Future<void> _pickAndUploadDocument() async {
+    final files = await FilePicker.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: const ['pdf', 'jpg', 'jpeg', 'png', 'webp'],
+    );
+    if (files.isEmpty || !mounted) return;
+    final file = files.first;
+    final path = file.path;
+    final bytes = path != null
+        ? await File(path).readAsBytes()
+        : await file.readAsBytes();
+    if (bytes.isEmpty) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not read the selected file.')),
+        );
+      }
+      return;
+    }
+    if (bytes.length > _maxUploadBytes) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Document is ${(bytes.length / (1024 * 1024)).toStringAsFixed(1)} MB. Max allowed size is 5 MB.',
+            ),
+          ),
+        );
+      }
+      return;
+    }
     final listingId = await _ensureSavedDraft();
     if (listingId == null || !mounted) return;
-    final bytes = Uint8List.fromList(
-      '%PDF-1.4\n% STHAVYA synthetic DEMO attachment\n'.codeUnits,
-    );
+    final lower = file.name.toLowerCase();
+    final contentType = lower.endsWith('.pdf')
+        ? 'application/pdf'
+        : lower.endsWith('.png')
+        ? 'image/png'
+        : lower.endsWith('.webp')
+        ? 'image/webp'
+        : 'image/jpeg';
     await _viewModel.uploadDocument(
       listingId: listingId,
       bytes: bytes,
-      fileName: 'demo-authority-note.pdf',
-      contentType: 'application/pdf',
+      fileName: file.name,
+      contentType: contentType,
       documentType: 'AUTHORITY',
     );
   }
@@ -1066,22 +1146,6 @@ class _ListingDraftFormScreenState extends State<ListingDraftFormScreen> {
     }
     if ((parsed * 100 - (parsed * 100).round()).abs() > 1e-8) {
       return 'Use at most 2 decimal places';
-    }
-    return null;
-  }
-
-  String? _validateCoordinate(
-    String? value,
-    double minimum,
-    double maximum,
-    String label,
-  ) {
-    final trimmed = value?.trim() ?? '';
-    if (trimmed.isEmpty) return null;
-    final parsed = double.tryParse(trimmed);
-    if (parsed == null || !parsed.isFinite) return 'Enter a valid coordinate';
-    if (parsed < minimum || parsed > maximum) {
-      return '$label must be from $minimum to $maximum';
     }
     return null;
   }

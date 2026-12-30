@@ -43,11 +43,21 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   bool _driverMode = false;
   int _selectedTab = 0;
+  final Set<String> _visitedTabs = {};
+
+  void _selectTab(int index, {required bool isDriverView}) {
+    setState(() {
+      _selectedTab = index;
+      _visitedTabs.add('${isDriverView ? "driver" : "owner"}:$index');
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     final isOwner = widget.account.accountType == AccountType.owner;
     final isDriverView = !isOwner || _driverMode;
+    final rolePrefix = isDriverView ? 'driver' : 'owner';
+    _visitedTabs.add('$rolePrefix:${_selectedTab.clamp(0, 2)}');
 
     final navItems = isDriverView
         ? const [
@@ -62,76 +72,132 @@ class _HomeScreenState extends State<HomeScreen> {
           ];
 
     return Scaffold(
-      body: _bodyForTab(
-        context,
-        isOwner: isOwner,
-        isDriverView: isDriverView,
+      body: IndexedStack(
+        key: ValueKey(rolePrefix),
+        index: _selectedTab.clamp(0, 2),
+        children: [
+          _visitedTabs.contains('$rolePrefix:0')
+              ? _buildPrimaryTab(
+                  context,
+                  isOwner: isOwner,
+                  isDriverView: isDriverView,
+                )
+              : const SizedBox.shrink(),
+          _visitedTabs.contains('$rolePrefix:1')
+              ? _buildSecondaryTab(context, isDriverView: isDriverView)
+              : const SizedBox.shrink(),
+          _visitedTabs.contains('$rolePrefix:2')
+              ? _buildProfileTab(isOwner: isOwner, isDriverView: isDriverView)
+              : const SizedBox.shrink(),
+        ],
       ),
       bottomNavigationBar: SthavyaNavBar(
         items: navItems,
         selectedIndex: _selectedTab.clamp(0, 2),
-        onSelected: (index) => setState(() => _selectedTab = index),
+        onSelected: (index) => _selectTab(index, isDriverView: isDriverView),
       ),
     );
   }
 
-  Widget _bodyForTab(
-    BuildContext context, {
+  Widget _buildProfileTab({
     required bool isOwner,
     required bool isDriverView,
   }) {
-    if (_selectedTab == 2) {
+    return SafeArea(
+      bottom: false,
+      child: ProfileScreen(
+        account: widget.account,
+        viewModel: widget.viewModel,
+        isDriverMode: isDriverView,
+        themeMode: widget.themeMode,
+        onThemeModeChanged: widget.onThemeModeChanged,
+        onSwitchRole: isOwner
+            ? () => setState(() {
+                _driverMode = !_driverMode;
+                _selectedTab = 0;
+              })
+            : null,
+      ),
+    );
+  }
+
+  Widget _buildSecondaryTab(
+    BuildContext context, {
+    required bool isDriverView,
+  }) {
+    if (!isDriverView) {
+      if (widget.ownerOperationsRepository case final ownerOps?) {
+        return SafeArea(
+          bottom: false,
+          child: OwnerBookingsScreen(repository: ownerOps),
+        );
+      }
       return SafeArea(
         bottom: false,
-        child: ProfileScreen(
-          account: widget.account,
-          viewModel: widget.viewModel,
-          isDriverMode: isDriverView,
-          themeMode: widget.themeMode,
-          onThemeModeChanged: widget.onThemeModeChanged,
-          onSwitchRole: isOwner
-              ? () => setState(() {
-                  _driverMode = !_driverMode;
-                  _selectedTab = 0;
-                })
-              : null,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(
+            SthavyaSpace.screenX,
+            SthavyaSpace.s6,
+            SthavyaSpace.screenX,
+            SthavyaSpace.s8,
+          ),
+          children: [
+            Text(
+              'Requests',
+              style: Theme.of(context).textTheme.headlineMedium,
+            ),
+            const SizedBox(height: SthavyaSpace.s8),
+            const SthavyaEmptyState(
+              title: 'No requests yet',
+              description:
+                  'Driver requests for your approved bays appear here.',
+            ),
+          ],
         ),
       );
     }
 
-    if (!isDriverView) {
-      if (_selectedTab == 1) {
-        if (widget.ownerOperationsRepository case final ownerOps?) {
-          return SafeArea(
-            bottom: false,
-            child: OwnerBookingsScreen(repository: ownerOps),
-          );
-        }
-        return SafeArea(
-          bottom: false,
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(
-              SthavyaSpace.screenX,
-              SthavyaSpace.s6,
-              SthavyaSpace.screenX,
-              SthavyaSpace.s8,
-            ),
-            children: [
-              Text(
-                'Requests',
-                style: Theme.of(context).textTheme.headlineMedium,
-              ),
-              const SizedBox(height: SthavyaSpace.s8),
-              const SthavyaEmptyState(
-                title: 'No requests yet',
-                description:
-                    'Driver requests for your approved bays appear here.',
-              ),
-            ],
+    if (widget.bookingRepository case final bookingRepo?) {
+      return SafeArea(
+        bottom: false,
+        child: DriverBookingsScreen(
+          repository: bookingRepo,
+          onFindParking: () => _selectTab(0, isDriverView: true),
+        ),
+      );
+    }
+    return SafeArea(
+      bottom: false,
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(
+          SthavyaSpace.screenX,
+          SthavyaSpace.s6,
+          SthavyaSpace.screenX,
+          SthavyaSpace.s8,
+        ),
+        children: [
+          Text(
+            'Bookings',
+            style: Theme.of(context).textTheme.headlineMedium,
           ),
-        );
-      }
+          const SizedBox(height: SthavyaSpace.s8),
+          SthavyaEmptyState(
+            title: 'No upcoming bookings',
+            description: 'Find a bay for your next trip.',
+            actionLabel: 'Find parking',
+            onAction: () => _selectTab(0, isDriverView: true),
+          ),
+        ],
+      ),
+    );
+  }
 
+  Widget _buildPrimaryTab(
+    BuildContext context, {
+    required bool isOwner,
+    required bool isDriverView,
+  }) {
+    if (!isDriverView) {
       return SafeArea(
         bottom: false,
         child: Padding(
@@ -149,42 +215,6 @@ class _HomeScreenState extends State<HomeScreen> {
               _selectedTab = 0;
             }),
           ),
-        ),
-      );
-    }
-
-    if (_selectedTab == 1) {
-      if (widget.bookingRepository case final bookingRepo?) {
-        return SafeArea(
-          bottom: false,
-          child: DriverBookingsScreen(
-            repository: bookingRepo,
-            onFindParking: () => setState(() => _selectedTab = 0),
-          ),
-        );
-      }
-      return SafeArea(
-        bottom: false,
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(
-            SthavyaSpace.screenX,
-            SthavyaSpace.s6,
-            SthavyaSpace.screenX,
-            SthavyaSpace.s8,
-          ),
-          children: [
-            Text(
-              'Bookings',
-              style: Theme.of(context).textTheme.headlineMedium,
-            ),
-            const SizedBox(height: SthavyaSpace.s8),
-            SthavyaEmptyState(
-              title: 'No upcoming bookings',
-              description: 'Find a bay for your next trip.',
-              actionLabel: 'Find parking',
-              onAction: () => setState(() => _selectedTab = 0),
-            ),
-          ],
         ),
       );
     }
