@@ -217,6 +217,19 @@ class _ThemeToggleRow extends StatelessWidget {
                 key: const Key('profile-theme-switch'),
                 value: isDark,
                 onChanged: onChanged,
+                thumbColor: WidgetStateProperty.all(Colors.white),
+                trackColor: WidgetStateProperty.resolveWith((states) {
+                  if (states.contains(WidgetState.selected)) {
+                    return SthavyaColors.primary;
+                  }
+                  return const Color(0xFFCBD5E1);
+                }),
+                trackOutlineColor: WidgetStateProperty.resolveWith((states) {
+                  if (states.contains(WidgetState.selected)) {
+                    return SthavyaColors.primary;
+                  }
+                  return const Color(0xFF94A3B8);
+                }),
               ),
             ],
           ),
