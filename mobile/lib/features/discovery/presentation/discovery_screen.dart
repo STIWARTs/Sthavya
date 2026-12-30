@@ -67,6 +67,7 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
     if (sthavyaNativeMapEnabled) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _mapSession.location.requestFix();
+        _runSearch();
       });
     }
   }
@@ -232,14 +233,6 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
     }
 
     final pins = <MapPin>[
-      MapPin(
-        id: 'demo-civil-lines',
-        latitude: DemoParkingPreview.latitude,
-        longitude: DemoParkingPreview.longitude,
-        label: formatRupees(DemoParkingPreview.sampleHourlyRatePaise),
-        selected: _mapSession.showDemoSheet,
-        demo: true,
-      ),
       for (final listing in results)
         MapPin(
           id: listing.id,

@@ -52,7 +52,7 @@ class MapSession extends ChangeNotifier {
   bool is3d = false;
   bool follow = true;
   bool navigating = false;
-  bool showDemoSheet = true;
+  bool showDemoSheet = false;
   MapStyleChoice style = MapStyleChoice.streets;
   String? terrainNote;
   GeoPoint? selectedPoint;
@@ -168,7 +168,7 @@ class MapSession extends ChangeNotifier {
     suggestionsLoading = true;
     suggestions = local;
     notifyListeners();
-    _debounce = Timer(const Duration(milliseconds: 800), () async {
+    _debounce = Timer(const Duration(milliseconds: 350), () async {
       final gen = ++_searchGen;
       try {
         final remote = await _geocoding.search(query);
