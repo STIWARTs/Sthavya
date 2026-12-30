@@ -1,14 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   CheckCircle2,
+  ExternalLink,
   Eye,
   FileText,
   Image as ImageIcon,
   MapPin,
-  ShieldAlert,
   X,
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
+import { supabaseClient } from "../supabaseClient";
 import type {
   AdminApi,
   AdminListing,
@@ -60,6 +61,102 @@ const REASON_CHIPS = [
   "Pin is on public road",
 ];
 
+const signedUrlCache = new Map<string, string>();
+
+function cleanFileName(storagePath: string): string {
+  const base = storagePath.split("/").pop() ?? "file";
+  const stripped = base.replace(/^\d{10,}-/, "");
+  return stripped || base;
+}
+
+function isImagePath(storagePath: string): boolean {
+  const lower = storagePath.toLowerCase();
+  return (
+    lower.endsWith(".jpg") ||
+    lower.endsWith(".jpeg") ||
+    lower.endsWith(".png") ||
+    lower.endsWith(".webp")
+  );
+}
+
+function useSignedMediaUrl(storagePath: string | null): {
+  url: string | null;
+  loading: boolean;
+} {
+  const [url, setUrl] = useState<string | null>(() => {
+    if (!storagePath) return null;
+    if (/^https?:\/\//i.test(storagePath)) return storagePath;
+    return signedUrlCache.get(storagePath) ?? null;
+  });
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (!storagePath) {
+      setUrl(null);
+      setLoading(false);
+      return;
+    }
+    if (/^https?:\/\//i.test(storagePath)) {
+      setUrl(storagePath);
+      setLoading(false);
+      return;
+    }
+    const cached = signedUrlCache.get(storagePath);
+    if (cached) {
+      setUrl(cached);
+      setLoading(false);
+      return;
+    }
+    if (!supabaseClient) {
+      setUrl(null);
+      setLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setLoading(true);
+    void supabaseClient.storage
+      .from("listing-media")
+      .createSignedUrl(storagePath, 3600)
+      .then(({ data, error }) => {
+        if (cancelled) return;
+        if (!error && data?.signedUrl) {
+          signedUrlCache.set(storagePath, data.signedUrl);
+          setUrl(data.signedUrl);
+        } else {
+          setUrl(null);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [storagePath]);
+
+  return { url, loading };
+}
+
+function SubmissionThumb({ photo }: { photo: ListingPhoto | undefined }) {
+  const [failed, setFailed] = useState(false);
+  const { url } = useSignedMediaUrl(photo?.storage_path ?? null);
+
+  return (
+    <div className="mt-0.5 flex h-9 w-12 shrink-0 items-center justify-center overflow-hidden rounded-[6px] border border-line bg-ground text-ink-500">
+      {url && !failed ? (
+        <img
+          src={url}
+          alt=""
+          onError={() => setFailed(true)}
+          className="h-full w-full object-cover"
+        />
+      ) : (
+        <ImageIcon className="h-4 w-4" strokeWidth={1.75} />
+      )}
+    </div>
+  );
+}
+
 function PhotoThumbnail({
   photo,
   onClick,
@@ -68,7 +165,8 @@ function PhotoThumbnail({
   onClick: () => void;
 }) {
   const [imgFailed, setImgFailed] = useState(false);
-  const fileName = photo.storage_path.split("/").pop() ?? "Bay photo";
+  const { url, loading } = useSignedMediaUrl(photo.storage_path);
+  const fileName = cleanFileName(photo.storage_path);
 
   return (
     <button
@@ -77,9 +175,9 @@ function PhotoThumbnail({
       aria-label={`View photo ${photo.display_order}: ${fileName}`}
       className="group relative aspect-[16/10] w-full overflow-hidden rounded-[8px] border border-line bg-ground text-left"
     >
-      {!imgFailed ? (
+      {url && !imgFailed ? (
         <img
-          src={photo.storage_path}
+          src={url}
           alt={`Parking bay view ${photo.display_order}`}
           onError={() => setImgFailed(true)}
           className="h-full w-full object-cover"
@@ -88,7 +186,7 @@ function PhotoThumbnail({
         <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 bg-ground px-3 text-center text-ink-500">
           <ImageIcon className="h-6 w-6" strokeWidth={1.75} />
           <span className="max-w-full truncate text-xs font-medium text-ink-700">
-            Photo {photo.display_order}
+            {loading ? "Loading photo..." : fileName}
           </span>
         </div>
       )}
@@ -97,6 +195,117 @@ function PhotoThumbnail({
         View
       </span>
     </button>
+  );
+}
+
+function PhotoLightboxBody({ photo }: { photo: ListingPhoto }) {
+  const { url, loading } = useSignedMediaUrl(photo.storage_path);
+  const [imgFailed, setImgFailed] = useState(false);
+  const fileName = cleanFileName(photo.storage_path);
+
+  if (loading) {
+    return (
+      <div className="flex aspect-[16/10] w-full items-center justify-center bg-ground p-6 text-sm text-ink-500">
+        Loading photo...
+      </div>
+    );
+  }
+  if (url && !imgFailed) {
+    return (
+      <div className="flex max-h-[75vh] w-full flex-col items-center justify-center bg-ground">
+        <img
+          src={url}
+          alt={fileName}
+          onError={() => setImgFailed(true)}
+          className="max-h-[68vh] w-full object-contain"
+        />
+        <div className="flex w-full items-center justify-between border-t border-line bg-surface px-4 py-2.5 text-xs text-ink-700">
+          <span className="truncate font-medium">{fileName}</span>
+          <a
+            href={url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex shrink-0 items-center gap-1 font-medium text-blue-600 hover:underline"
+          >
+            <ExternalLink className="h-3.5 w-3.5" strokeWidth={1.75} />
+            Open full size
+          </a>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="flex aspect-[16/10] w-full items-center justify-center bg-ground p-6">
+      <div className="text-center text-ink-700">
+        <ImageIcon
+          className="mx-auto mb-2 h-10 w-10 text-ink-500"
+          strokeWidth={1.75}
+        />
+        <p className="text-sm font-medium text-ink-900">{fileName}</p>
+        <p className="mt-1 text-xs text-ink-500">
+          Preview unavailable in offline mode.
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function DocumentViewerBody({ doc }: { doc: ListingDocument }) {
+  const { url, loading } = useSignedMediaUrl(doc.storage_path);
+  const fileName = cleanFileName(doc.storage_path);
+  const isImage = isImagePath(doc.storage_path);
+
+  if (loading) {
+    return (
+      <div className="flex min-h-[360px] items-center justify-center bg-ground p-8 text-sm text-ink-500">
+        Loading document...
+      </div>
+    );
+  }
+  if (url) {
+    return (
+      <div className="flex flex-col bg-ground">
+        {isImage ? (
+          <img
+            src={url}
+            alt={fileName}
+            className="max-h-[65vh] w-full object-contain p-4"
+          />
+        ) : (
+          <iframe
+            src={url}
+            title={fileName}
+            className="h-[65vh] w-full border-0 bg-white"
+          />
+        )}
+        <div className="flex items-center justify-between border-t border-line bg-surface px-5 py-2.5 text-xs text-ink-700">
+          <span className="truncate font-medium">
+            {fileName} · {formatDocReviewStatus(doc.review_status)}
+          </span>
+          <a
+            href={url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex shrink-0 items-center gap-1 font-medium text-blue-600 hover:underline"
+          >
+            <ExternalLink className="h-3.5 w-3.5" strokeWidth={1.75} />
+            Open in new tab
+          </a>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="flex min-h-[280px] flex-col items-center justify-center bg-ground p-8 text-center">
+      <FileText
+        className="mb-3 h-10 w-10 text-blue-600"
+        strokeWidth={1.75}
+      />
+      <p className="text-sm font-medium text-ink-900">{fileName}</p>
+      <p className="mt-1 text-xs text-ink-500">
+        Status: {formatDocReviewStatus(doc.review_status)}
+      </p>
+    </div>
   );
 }
 
@@ -445,11 +654,11 @@ export function ReviewQueuePage({
           }
         />
       ) : (
-        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px] min-[1440px]:grid-cols-[300px_minmax(0,1fr)_340px]">
-          {/* Queue selector (1024-1439px & <1024px) + 300px sidebar list (>=1440px) */}
-          <div className="lg:col-span-2 min-[1440px]:col-span-1">
-            {/* Compact selector below 1440px */}
-            <div className="rounded-xl border border-line bg-surface p-3 min-[1440px]:hidden">
+        <div className="grid items-start gap-6 lg:grid-cols-[290px_minmax(0,1fr)] xl:grid-cols-[290px_minmax(0,1fr)_310px]">
+          {/* Queue selector (<1024px) + sticky scrollable list (>=1024px) */}
+          <div>
+            {/* Compact selector below 1024px */}
+            <div className="rounded-xl border border-line bg-surface p-3 lg:hidden">
               <label
                 htmlFor="listing-selector"
                 className="mb-1.5 block text-[13px] font-medium text-ink-700"
@@ -471,42 +680,42 @@ export function ReviewQueuePage({
               </select>
             </div>
 
-            {/* 300px list at >=1440px */}
-            <div className="hidden divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface min-[1440px]:block">
-              <div className="border-b border-line px-4 py-3 text-[13px] font-medium text-ink-700">
+            {/* Sticky scrollable list at >=1024px */}
+            <div className="hidden overflow-hidden rounded-xl border border-line bg-surface lg:sticky lg:top-6 lg:flex lg:max-h-[calc(100vh-140px)] lg:flex-col">
+              <div className="shrink-0 border-b border-line px-4 py-3 text-[13px] font-medium text-ink-700">
                 Submissions ({filtered.length})
               </div>
-              {filtered.map((item) => {
-                const isSelected = selected?.id === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => selectListing(item.id)}
-                    className={`flex w-full items-start gap-3 px-4 py-3 text-left transition ${
-                      isSelected ? "bg-blue-50" : "hover:bg-ground"
-                    }`}
-                  >
-                    <div className="mt-0.5 flex h-9 w-14 shrink-0 items-center justify-center rounded-[6px] border border-line bg-ground text-ink-500">
-                      <ImageIcon className="h-4 w-4" strokeWidth={1.75} />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="truncate text-[15px] font-semibold leading-[22px] text-ink-900">
-                        {item.title ?? "Untitled listing"}
+              <div className="divide-y divide-line overflow-y-auto">
+                {filtered.map((item) => {
+                  const isSelected = selected?.id === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => selectListing(item.id)}
+                      className={`flex w-full items-start gap-3 px-4 py-3 text-left transition ${
+                        isSelected ? "bg-blue-50" : "hover:bg-ground"
+                      }`}
+                    >
+                      <SubmissionThumb photo={item.photos[0]} />
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate text-[14px] font-semibold leading-[20px] text-ink-900">
+                          {item.title ?? "Untitled listing"}
+                        </div>
+                        <div className="truncate text-xs text-ink-500">
+                          {item.locality ?? "No locality"}
+                        </div>
+                        <div className="mt-1.5 flex items-center justify-between gap-2">
+                          <StatusBadge status={item.status} />
+                          <span className="text-xs text-ink-500 tabular-nums">
+                            {formatWaitDuration(item.created_at)}
+                          </span>
+                        </div>
                       </div>
-                      <div className="truncate text-xs text-ink-500">
-                        {item.locality ?? "No locality"}
-                      </div>
-                      <div className="mt-1.5 flex items-center justify-between gap-2">
-                        <StatusBadge status={item.status} />
-                        <span className="text-xs text-ink-500 tabular-nums">
-                          {formatWaitDuration(item.created_at)}
-                        </span>
-                      </div>
-                    </div>
-                  </button>
-                );
-              })}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
 
@@ -717,8 +926,7 @@ export function ReviewQueuePage({
                 </fieldset>
               )}
 
-              {(selected.status === "PENDING" ||
-                selected.status === "APPROVED") && (
+              {selected.status === "PENDING" && (
                 <div>
                   <label
                     htmlFor="review-reason"
@@ -794,16 +1002,19 @@ export function ReviewQueuePage({
               )}
 
               {selected.status === "APPROVED" && (
-                <div className="pt-1">
-                  <button
-                    type="button"
-                    disabled={submitting}
-                    onClick={() => requestConfirm("SUSPEND")}
-                    className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-[8px] border border-danger-fg bg-surface px-4 text-sm font-medium text-danger-fg transition hover:bg-danger-bg disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    <ShieldAlert className="h-4 w-4" strokeWidth={1.75} />
-                    Suspend listing
-                  </button>
+                <div className="rounded-[8px] border border-line bg-ground p-3 text-xs text-ink-700">
+                  <div className="flex items-center gap-1.5 font-semibold text-ink-900">
+                    <CheckCircle2
+                      className="h-4 w-4 text-success-fg"
+                      strokeWidth={1.75}
+                    />
+                    Approved &amp; live
+                  </div>
+                  <p className="mt-1 leading-relaxed text-ink-600">
+                    This submission is read-only for audit. You can inspect all
+                    photos and attachments, and it cannot be declined after
+                    approval.
+                  </p>
                 </div>
               )}
 
@@ -856,20 +1067,7 @@ export function ReviewQueuePage({
                   <X className="h-4 w-4" strokeWidth={1.75} />
                 </button>
               </div>
-              <div className="flex aspect-[16/10] w-full items-center justify-center bg-ground p-6">
-                <div className="text-center text-ink-700">
-                  <ImageIcon
-                    className="mx-auto mb-2 h-10 w-10 text-ink-500"
-                    strokeWidth={1.75}
-                  />
-                  <p className="text-sm font-medium text-ink-900">
-                    {activePhoto.storage_path.split("/").pop()}
-                  </p>
-                  <p className="mt-1 text-xs text-ink-500">
-                    Storage path: {activePhoto.storage_path}
-                  </p>
-                </div>
-              </div>
+              <PhotoLightboxBody photo={activePhoto} />
             </motion.div>
           </div>
         )}
@@ -917,18 +1115,7 @@ export function ReviewQueuePage({
                   <X className="h-4 w-4" strokeWidth={1.75} />
                 </button>
               </div>
-              <div className="flex min-h-[280px] flex-col items-center justify-center bg-ground p-8 text-center">
-                <FileText
-                  className="mb-3 h-10 w-10 text-blue-600"
-                  strokeWidth={1.75}
-                />
-                <p className="text-sm font-medium text-ink-900">
-                  {activeDoc.storage_path.split("/").pop()}
-                </p>
-                <p className="mt-1 text-xs text-ink-500">
-                  Status: {formatDocReviewStatus(activeDoc.review_status)}
-                </p>
-              </div>
+              <DocumentViewerBody doc={activeDoc} />
               <div className="flex justify-end gap-2 border-t border-line px-5 py-3">
                 <button
                   type="button"

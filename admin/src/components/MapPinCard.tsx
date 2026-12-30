@@ -34,7 +34,7 @@ export function MapPinCard({
   const hasCoords = latitude !== null && longitude !== null;
   const delta = 0.0022;
   const osmEmbedUrl = hasCoords
-    ? `https://www.openstreetmap.org/export/embed.html?bbox=${longitude - delta}%2C${latitude - delta}%2C${longitude + delta}%2C${latitude + delta}&layer=mapnik`
+    ? `https://www.openstreetmap.org/export/embed.html?bbox=${longitude - delta}%2C${latitude - delta}%2C${longitude + delta}%2C${latitude + delta}&layer=mapnik&marker=${latitude}%2C${longitude}`
     : null;
   const osmLinkUrl = hasCoords
     ? `https://www.openstreetmap.org/?mlat=${latitude}&mlon=${longitude}#map=18/${latitude}/${longitude}`
@@ -62,11 +62,6 @@ export function MapPinCard({
             className="h-full w-full border-0"
             loading="lazy"
           />
-          <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-            <div className="-translate-y-4">
-              <SthavyaMapPinSvg className="h-9 w-7 drop-shadow" />
-            </div>
-          </div>
         </div>
       ) : (
         <div className="flex h-[220px] items-center justify-center rounded-lg border border-line bg-ground text-sm text-ink-500">
