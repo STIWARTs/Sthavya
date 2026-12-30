@@ -234,6 +234,37 @@ class _InteractiveMapState extends State<InteractiveMap> {
         }
       }
 
+      // If the exact route origin sits on an unmapped residential lane
+      // (strictly 25m..600m from the nearest OSM road), show a subtle thin
+      // grey walk/drive guide to the mapped road start — never a city-wide shortcut.
+      final routeOrigin = widget.session.routeOrigin;
+      if (routeOrigin != null) {
+        final snapGapM = haversineMeters(routeOrigin, route.geometry.first);
+        if (snapGapM > 25 && snapGapM <= 600) {
+          await controller.addLine(
+            LineOptions(
+              geometry: [
+                LatLng(routeOrigin.latitude, routeOrigin.longitude),
+                pts.first,
+              ],
+              lineColor: '#64748B',
+              lineWidth: 3,
+              lineOpacity: 0.72,
+              lineJoin: 'round',
+            ),
+          );
+          await controller.addCircle(
+            CircleOptions(
+              geometry: pts.first,
+              circleRadius: 5,
+              circleColor: '#FFFFFF',
+              circleStrokeColor: '#64748B',
+              circleStrokeWidth: 2,
+            ),
+          );
+        }
+      }
+
       // Crisp 9dp white casing behind 5.5dp route blue line with rounded joins.
       await controller.addLine(
         LineOptions(
@@ -306,6 +337,28 @@ class _InteractiveMapState extends State<InteractiveMap> {
         : null;
 
     if (widget.session.navigating && carPoint != null) {
+      // Keep a glowing blue-white live GPS dot under the 3D car so the user's
+      // position stays clearly visible even when zoomed out over unmapped lanes.
+      final carLatLng = LatLng(carPoint.latitude, carPoint.longitude);
+      await controller.addCircle(
+        CircleOptions(
+          geometry: carLatLng,
+          circleRadius: carOnRoad ? 14 : 18,
+          circleColor: '#1D5FE0',
+          circleOpacity: carOnRoad ? 0.14 : 0.22,
+          circleStrokeWidth: 0,
+        ),
+      );
+      await controller.addCircle(
+        CircleOptions(
+          geometry: carLatLng,
+          circleRadius: carOnRoad ? 6 : 8,
+          circleColor: '#1D5FE0',
+          circleOpacity: 1.0,
+          circleStrokeColor: '#FFFFFF',
+          circleStrokeWidth: 2.5,
+        ),
+      );
       final carBearing = (carOnRoad && snappedCarBearing != null)
           ? ((fix?.speedMps ?? 0) > 1.5 && fix?.heading != null
                 ? fix!.heading!
@@ -581,7 +634,8 @@ class _InteractiveMapState extends State<InteractiveMap> {
         styleString: session.styleUrl,
         compassEnabled: false,
         attributionEnabled: true,
-        attributionButtonMargins: const Point(8, 220),
+        attributionButtonPosition: AttributionButtonPosition.bottomLeft,
+        attributionButtonMargins: const Point(12, 230),
         myLocationEnabled: false,
         trackCameraPosition: true,
         rotateGesturesEnabled: true,
