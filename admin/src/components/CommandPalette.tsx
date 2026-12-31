@@ -7,11 +7,14 @@ import {
   House,
   MapPin,
   Palette,
+  PanelLeft,
+  PanelTop,
   Search,
   UserRound,
   Users,
 } from "lucide-react";
 import type { AdminListing, DemoBooking } from "../types";
+import type { AdminLayout } from "../utils/adminLayout";
 import { ADMIN_THEMES, type AdminThemeChoice } from "../utils/adminTheme";
 import { formatShortRef } from "../utils/format";
 
@@ -26,7 +29,7 @@ export type NavItem =
 
 interface PaletteItem {
   id: string;
-  group: "Pages" | "Themes" | "Listings" | "Owners" | "Bookings";
+  group: "Pages" | "Layouts" | "Themes" | "Listings" | "Owners" | "Bookings";
   label: string;
   subtitle?: string;
   icon: typeof House;
@@ -43,6 +46,7 @@ export function CommandPalette({
   onOpenBooking,
   onOpenOwner,
   onSelectTheme,
+  onSelectLayout,
 }: {
   open: boolean;
   onClose: () => void;
@@ -53,6 +57,7 @@ export function CommandPalette({
   onOpenBooking: (bookingId: string) => void;
   onOpenOwner: (ownerName: string) => void;
   onSelectTheme?: (theme: AdminThemeChoice) => void;
+  onSelectLayout?: (layout: AdminLayout) => void;
 }) {
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
@@ -175,11 +180,33 @@ export function CommandPalette({
         }))
       : [];
 
+    const layoutItems: PaletteItem[] = onSelectLayout
+      ? [
+          {
+            id: "layout-sidebar",
+            group: "Layouts",
+            label: "Layout: Sidebar",
+            subtitle: "Vertical left navigation",
+            icon: PanelLeft,
+            onSelect: () => onSelectLayout("sidebar"),
+          },
+          {
+            id: "layout-topbar",
+            group: "Layouts",
+            label: "Layout: Top bar",
+            subtitle: "Single horizontal bar",
+            icon: PanelTop,
+            onSelect: () => onSelectLayout("topbar"),
+          },
+        ]
+      : [];
+
     const all = [
       ...pages,
       ...listingItems,
       ...ownerItems,
       ...bookingItems,
+      ...layoutItems,
       ...themeItems,
     ];
     if (!q) return all.slice(0, 14);
@@ -191,7 +218,7 @@ export function CommandPalette({
           item.group.toLowerCase().includes(q),
       )
       .slice(0, 20);
-  }, [query, listings, bookings, onNavigate, onOpenListing, onOpenBooking, onOpenOwner, onSelectTheme]);
+  }, [query, listings, bookings, onNavigate, onOpenListing, onOpenBooking, onOpenOwner, onSelectTheme, onSelectLayout]);
 
   useEffect(() => {
     setActiveIndex(0);

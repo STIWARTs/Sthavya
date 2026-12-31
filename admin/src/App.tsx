@@ -28,6 +28,11 @@ import type {
   ListingStatus,
 } from "./types";
 import {
+  readStoredAdminLayout,
+  writeStoredAdminLayout,
+  type AdminLayout,
+} from "./utils/adminLayout";
+import {
   isDarkAdminTheme,
   readStoredAdminTheme,
   resolveAdminTheme,
@@ -155,6 +160,13 @@ function AdminConsole({
   onSignOut?: () => void;
 }) {
   const [active, setActive] = useState<NavItem>("overview");
+  const [layout, setLayout] = useState<AdminLayout>(() =>
+    readStoredAdminLayout(),
+  );
+  const handleLayoutChange = useCallback((next: AdminLayout) => {
+    setLayout(next);
+    writeStoredAdminLayout(next);
+  }, []);
   const [themeChoice, setThemeChoice] = useState<AdminThemeChoice>(() =>
     readStoredAdminTheme(),
   );
@@ -298,7 +310,8 @@ function AdminConsole({
   return (
     <MotionConfig reducedMotion="user">
       <AppShell
-        layout="sidebar"
+        layout={layout}
+        onLayoutChange={handleLayoutChange}
         active={active}
         onNavigate={setActive}
         pendingCount={pendingCount}
@@ -402,6 +415,7 @@ function AdminConsole({
           setActive("queue");
         }}
         onSelectTheme={handleThemeChange}
+        onSelectLayout={handleLayoutChange}
       />
 
       <Toast

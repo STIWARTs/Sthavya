@@ -8,6 +8,7 @@ import {
   X,
 } from "lucide-react";
 import { motion } from "motion/react";
+import type { AdminLayout } from "../../utils/adminLayout";
 import type { AdminThemeChoice } from "../../utils/adminTheme";
 import type { NavItem } from "../CommandPalette";
 import { LATEST_RELEASE_URL, MobileAppCard } from "../MobileAppCard";
@@ -16,7 +17,7 @@ import "../winter/sthavya-winter.js";
 import { ALL_NAV_ITEMS, getNavBadgeCount, NAV_GROUPS } from "./navConfig";
 import { NotificationBell, ProfileMenu, SearchButton } from "./ShellControls";
 
-export type AdminLayout = "sidebar" | "topbar";
+export type { AdminLayout };
 
 function useMediaQuery(query: string): boolean {
   const [matches, setMatches] = useState(() =>
@@ -40,6 +41,7 @@ function useMediaQuery(query: string): boolean {
 
 export function AppShell({
   layout = "sidebar",
+  onLayoutChange,
   active,
   onNavigate,
   pendingCount,
@@ -55,6 +57,7 @@ export function AppShell({
   children,
 }: {
   layout?: AdminLayout;
+  onLayoutChange?: (layout: AdminLayout) => void;
   active: NavItem;
   onNavigate: (item: NavItem) => void;
   pendingCount: number;
@@ -215,6 +218,9 @@ export function AppShell({
             showName={isExpanded}
             direction="up"
             align="left"
+            layout={layout}
+            onLayoutChange={onLayoutChange}
+            showLayoutOption={isDesktop}
           />
           <NotificationBell
             pendingCount={pendingCount}
@@ -558,6 +564,9 @@ export function AppShell({
                 showName={false}
                 direction="down"
                 align="right"
+                layout={layout}
+                onLayoutChange={onLayoutChange}
+                showLayoutOption={isDesktop}
               />
             </div>
           </header>
