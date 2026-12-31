@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AdminLoginPage } from "./components/AdminLoginPage";
+import type { LoginLobby, LoginLobbyCallbacks } from "./utils/loginLobby";
 
 function createMockCanvasContext() {
   const noop = vi.fn();
@@ -8,6 +9,7 @@ function createMockCanvasContext() {
     save: noop,
     restore: noop,
     translate: noop,
+    scale: noop,
     rotate: noop,
     beginPath: noop,
     roundRect: noop,
@@ -119,13 +121,15 @@ describe("AdminLoginPage", () => {
     expect(canvas).toHaveAttribute("width", "1200");
     expect(canvas).toHaveAttribute("height", "750");
 
-    const stage = canvas?.parentElement;
-    expect(stage?.style.transform).toBe("scale(1) translate(-50%,-50%)");
+    const stage = container.querySelector('[data-stage="login-overlay"]') as HTMLElement;
+    expect(stage.style.transform).toBe("scale(1) translate(-50%,-50%)");
 
     window.innerWidth = 960;
     window.innerHeight = 900;
     fireEvent(window, new Event("resize"));
-    expect(stage?.style.transform).toBe("scale(0.8) translate(-50%,-50%)");
+    expect(canvas).toHaveAttribute("width", "960");
+    expect(canvas).toHaveAttribute("height", "900");
+    expect(stage.style.transform).toBe("scale(0.8) translate(-50%,-50%)");
 
     const emailInput = screen.getByLabelText("Email");
     const passwordInput = screen.getByLabelText("Password");
@@ -317,5 +321,163 @@ describe("AdminLoginPage", () => {
       vi.advanceTimersByTime(1000);
     });
     expect(onSuccess).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows remote celebration without leaking email/password or unlocking local session", async () => {
+    let capturedCallbacks: LoginLobbyCallbacks | null = null;
+    const publishPose = vi.fn();
+    const publishHorn = vi.fn();
+    const publishCelebrate = vi.fn();
+    const destroy = vi.fn();
+
+    const fakeLobbyFactory = (
+      _client: unknown,
+      callbacks: LoginLobbyCallbacks,
+    ): LoginLobby => {
+      capturedCallbacks = callbacks;
+      return {
+        id: "yellow-local",
+        publishPose,
+        publishHorn,
+        publishCelebrate,
+        destroy,
+      };
+    };
+
+    const signIn = vi.fn().mockResolvedValue(true);
+    const onSuccess = vi.fn();
+    const { unmount } = render(
+      <AdminLoginPage
+        signIn={signIn}
+        onSuccess={onSuccess}
+        lobbyFactory={fakeLobbyFactory}
+      />,
+    );
+
+    expect(capturedCallbacks).not.toBeNull();
+
+    // Red car joins slot 1 and drives around
+    act(() => {
+      capturedCallbacks?.onMembersChange([
+        { id: "yellow-local", slot: 0, joinedAt: 1 },
+        { id: "red-peer", slot: 1, joinedAt: 2 },
+      ]);
+      capturedCallbacks?.onRemotePose({
+        id: "red-peer",
+        slot: 1,
+        x: 600,
+        y: 350,
+        a: -Math.PI / 2,
+        vx: 0,
+        vy: -100,
+      });
+    });
+
+    // Red car logs in and celebrates -> Yellow sees celebration, NOT logged in!
+    act(() => {
+      capturedCallbacks?.onRemoteCelebrate({ id: "red-peer", slot: 1 });
+    });
+    stepFrames(10);
+
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Red car entered the dashboard!",
+    );
+    expect(onSuccess).not.toHaveBeenCalled();
+
+    // Now local Yellow user enters email + password and logs in
+    const secretEmail = "yellow-secret@sthavya.local";
+    const secretPass = "SuperSecret!99";
+    const emailInput = screen.getByLabelText("Email") as HTMLInputElement;
+    const passwordInput = screen.getByLabelText("Password") as HTMLInputElement;
+
+    emailInput.focus();
+    stepFrames(20);
+    fireEvent.change(emailInput, { target: { value: secretEmail } });
+    passwordInput.focus();
+    stepFrames(20);
+    fireEvent.change(passwordInput, { target: { value: secretPass } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Auto-park ⏎" }));
+    stepFrames(200);
+    await flushMicrotasks();
+
+    // Privacy check: NO lobby payload ever contains email or password
+    const allBroadcasts = JSON.stringify({
+      poses: publishPose.mock.calls,
+      horns: publishHorn.mock.calls,
+      celebrates: publishCelebrate.mock.calls,
+    });
+    expect(allBroadcasts).not.toContain(secretEmail);
+    expect(allBroadcasts).not.toContain(secretPass);
+    expect(publishCelebrate).toHaveBeenCalledWith(0);
+
+    unmount();
+    expect(destroy).toHaveBeenCalledTimes(1);
+  });
+
+  it("collides with live remote cars and emits bump impulses without blocking exiting cars", () => {
+    let capturedCallbacks: LoginLobbyCallbacks | null = null;
+    const publishBump = vi.fn();
+
+    const fakeLobbyFactory = (
+      _client: unknown,
+      callbacks: LoginLobbyCallbacks,
+    ): LoginLobby => {
+      capturedCallbacks = callbacks;
+      return {
+        id: "yellow-local",
+        publishPose: vi.fn(),
+        publishHorn: vi.fn(),
+        publishCelebrate: vi.fn(),
+        publishBump,
+        destroy: vi.fn(),
+      };
+    };
+
+    render(
+      <AdminLoginPage
+        signIn={vi.fn().mockResolvedValue(true)}
+        onSuccess={vi.fn()}
+        lobbyFactory={fakeLobbyFactory}
+      />,
+    );
+
+    // Place Red car directly ahead of Yellow's spawn (600, 640)
+    act(() => {
+      capturedCallbacks?.onRemotePose({
+        id: "red-peer",
+        slot: 1,
+        x: 600,
+        y: 550,
+        a: Math.PI / 2,
+        vx: 0,
+        vy: 0,
+        exiting: false,
+      });
+    });
+
+    fireEvent.keyDown(window, { code: "ArrowUp" });
+    stepFrames(40);
+    fireEvent.keyUp(window, { code: "ArrowUp" });
+
+    expect(publishBump).toHaveBeenCalled();
+    const [slot, targetId, ivx, ivy] = publishBump.mock.calls[0];
+    expect(slot).toBe(0);
+    expect(targetId).toBe("red-peer");
+    expect(typeof ivx).toBe("number");
+    expect(typeof ivy).toBe("number");
+    expect(ivy).toBeLessThan(0); // Pushes Red upward (away from Yellow)
+
+    // Receiving a bump impulse while idle in the lot executes safely
+    act(() => {
+      capturedCallbacks?.onRemoteBump?.({
+        id: "red-peer",
+        slot: 1,
+        targetId: "yellow-local",
+        ivx: 120,
+        ivy: 0,
+      });
+    });
+    stepFrames(5);
   });
 });
