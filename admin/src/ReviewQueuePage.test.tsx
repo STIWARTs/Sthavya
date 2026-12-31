@@ -61,6 +61,11 @@ describe("ReviewQueuePage", () => {
     await user.type(reasonInput, "Submission complete and DEMO compliant");
     await user.click(approveBtn);
 
+    const dialog = await screen.findByRole("dialog");
+    await user.click(
+      within(dialog).getByRole("button", { name: "Confirm approval" }),
+    );
+
     await waitFor(() => {
       expect(onNotify).toHaveBeenCalledWith("Listing approved");
     });
