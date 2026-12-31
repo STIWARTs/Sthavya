@@ -5,6 +5,7 @@ import {
   BOOSTER_COUNT,
   BOOSTER_POSITIONS,
   BOOST_DURATION_SEC,
+  GATE_BREAK_STORAGE_KEY,
 } from "./components/AdminLoginPage";
 import {
   GATE_BROKEN_DURATION_MS,
@@ -85,6 +86,11 @@ describe("AdminLoginPage", () => {
 
   beforeEach(() => {
     vi.useFakeTimers();
+    try {
+      window.localStorage.removeItem(GATE_BREAK_STORAGE_KEY);
+    } catch {
+      // Ignore if unavailable
+    }
     rafQueue = [];
     nextRafId = 1;
     currentTime = 0;
@@ -128,6 +134,11 @@ describe("AdminLoginPage", () => {
   });
 
   afterEach(() => {
+    try {
+      window.localStorage.removeItem(GATE_BREAK_STORAGE_KEY);
+    } catch {
+      // Ignore if unavailable
+    }
     vi.useRealTimers();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
@@ -853,6 +864,126 @@ describe("AdminLoginPage", () => {
     expect(translatedPoints).not.toContain("1100,660");
     // Only the local user's car (Yellow at 600,640) is drawn
     expect(translatedPoints).toContain("600,640");
+  });
+
+  it("persists broken gate and remaining timer across browser refresh while resetting car to spawn", () => {
+    const store = new Map<string, string>();
+    vi.stubGlobal("localStorage", {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        store.set(k, v);
+      },
+      removeItem: (k: string) => {
+        store.delete(k);
+      },
+      clear: () => {
+        store.clear();
+      },
+    });
+
+    let capturedCallbacks: LoginLobbyCallbacks | null = null;
+    const publishGateBreak = vi.fn();
+    const fakeLobbyFactory = (
+      _client: unknown,
+      callbacks: LoginLobbyCallbacks,
+    ): LoginLobby => {
+      capturedCallbacks = callbacks;
+      return {
+        id: "tab-1",
+        publishPose: vi.fn(),
+        publishHorn: vi.fn(),
+        publishCelebrate: vi.fn(),
+        publishGateBreak,
+        destroy: vi.fn(),
+      };
+    };
+
+    const { unmount } = render(
+      <AdminLoginPage
+        signIn={vi.fn()}
+        onSuccess={vi.fn()}
+        lobbyFactory={fakeLobbyFactory}
+      />,
+    );
+
+    const brokenAt = Date.now();
+    const brokenUntil = brokenAt + GATE_BROKEN_DURATION_MS;
+    act(() => {
+      capturedCallbacks?.onRemoteGateBreak?.({
+        id: "red-peer",
+        slot: 1,
+        brokenAt,
+        brokenUntil,
+      });
+    });
+    stepFrames(2);
+    expect(screen.getByTestId("gate-broken-timer")).toHaveAttribute(
+      "aria-label",
+      "Gate broken countdown: 60 seconds",
+    );
+
+    // Simulate user refreshing the browser 20 seconds later
+    unmount();
+    act(() => {
+      vi.advanceTimersByTime(20_000);
+    });
+
+    const translateSpy = vi.fn();
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(
+      () =>
+        ({
+          ...createMockCanvasContext(),
+          translate: translateSpy,
+        }) as unknown as CanvasRenderingContext2D,
+    );
+
+    const publishGateBreakAfterRefresh = vi.fn();
+    let callbacksAfterRefresh: LoginLobbyCallbacks | null = null;
+    render(
+      <AdminLoginPage
+        signIn={vi.fn()}
+        onSuccess={vi.fn()}
+        lobbyFactory={(_client, callbacks) => {
+          callbacksAfterRefresh = callbacks;
+          return {
+            id: "tab-1-reloaded",
+            publishPose: vi.fn(),
+            publishHorn: vi.fn(),
+            publishCelebrate: vi.fn(),
+            publishGateBreak: publishGateBreakAfterRefresh,
+            destroy: vi.fn(),
+          };
+        }}
+      />,
+    );
+    translateSpy.mockClear();
+    stepFrames(2);
+
+    // Timer continues at 40s (NOT reset to 60s), car resets to spawn (600,640)
+    expect(screen.getByTestId("gate-broken-timer")).toHaveAttribute(
+      "aria-label",
+      "Gate broken countdown: 40 seconds",
+    );
+    expect(
+      translateSpy.mock.calls.map(([x, y]) => `${x},${y}`),
+    ).toContain("600,640");
+
+    // Re-broadcasts remaining brokenUntil to newly joining peers
+    act(() => {
+      callbacksAfterRefresh?.onMembersChange([
+        { id: "tab-1-reloaded", slot: 0, joinedAt: 1 },
+        { id: "late-peer", slot: 2, joinedAt: 2 },
+      ]);
+    });
+    expect(publishGateBreakAfterRefresh).toHaveBeenCalledWith(1, brokenUntil);
+
+    // Clears storage cleanly when timer expires
+    act(() => {
+      vi.advanceTimersByTime(41_000);
+    });
+    stepFrames(2);
+    expect(screen.queryByTestId("gate-broken-timer")).toBeNull();
+    expect(window.localStorage.getItem(GATE_BREAK_STORAGE_KEY)).toBeNull();
   });
 
   it("hides manual login bays behind the disguised floor hatch and toggles them", () => {
