@@ -1,5 +1,7 @@
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sthavya_mobile/app/services/app_update_service.dart';
 import 'package:sthavya_mobile/app/theme/sthavya_theme.dart';
 import 'package:sthavya_mobile/app/widgets/sthavya_widgets.dart';
 import 'package:sthavya_mobile/features/auth/domain/auth_account.dart';
@@ -43,6 +45,42 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   int _selectedTab = 0;
   final Set<String> _visitedTabs = {};
+  bool _didCheckUpdates = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _checkForUpdateOnLaunch();
+    });
+  }
+
+  Future<void> _checkForUpdateOnLaunch() async {
+    if (_didCheckUpdates) return;
+    _didCheckUpdates = true;
+    await Future<void>.delayed(const Duration(milliseconds: 1200));
+    if (!mounted) return;
+    final result = await AppUpdateService.checkForUpdate();
+    if (!mounted || result is! AppUpdateAvailable) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final dismissed = prefs.getString(
+        AppUpdateService.dismissedVersionPrefsKey,
+      );
+      if (dismissed == result.info.latestVersion) return;
+    } catch (_) {}
+    if (!mounted) return;
+    final tappedUpdate = await showAppUpdateDialog(context, result.info);
+    if (!tappedUpdate) {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString(
+          AppUpdateService.dismissedVersionPrefsKey,
+          result.info.latestVersion,
+        );
+      } catch (_) {}
+    }
+  }
 
   void _selectTab(int index, {required bool isDriverView}) {
     setState(() {
@@ -71,6 +109,9 @@ class _HomeScreenState extends State<HomeScreen> {
           ];
 
     return Scaffold(
+      // Keep the full-bleed MapLibre surface height constant when the soft
+      // keyboard slides up so Android GPUs don't drop/black out the GL context.
+      resizeToAvoidBottomInset: false,
       body: IndexedStack(
         key: ValueKey(rolePrefix),
         index: _selectedTab.clamp(0, 2),
