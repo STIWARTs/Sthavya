@@ -133,4 +133,34 @@ describe("App shell consistency", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("BK-BBFF20E3")).toBeInTheDocument();
   });
+
+  it("renders the mobile app download card above Dark mode linking to latest GitHub release", async () => {
+    const user = userEvent.setup();
+    render(<App api={createDemoAdminApi()} />);
+
+    const downloadLink = await screen.findByRole("link", {
+      name: "Download the latest STHAVYA mobile app from GitHub releases",
+    });
+    expect(downloadLink).toHaveAttribute(
+      "href",
+      "https://github.com/STIWARTs/Sthavya/releases/latest",
+    );
+    expect(downloadLink).toHaveAttribute("target", "_blank");
+    expect(downloadLink).toHaveAttribute("rel", "noopener noreferrer");
+
+    const darkModeButton = screen.getByRole("button", { name: "Dark mode" });
+    expect(
+      downloadLink.compareDocumentPosition(darkModeButton) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "Collapse sidebar" }));
+    const compactLink = screen.getByRole("link", {
+      name: "Download STHAVYA mobile app (latest release)",
+    });
+    expect(compactLink).toHaveAttribute(
+      "href",
+      "https://github.com/STIWARTs/Sthavya/releases/latest",
+    );
+  });
 });

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   CalendarDays,
   ClipboardCheck,
@@ -14,8 +14,10 @@ import {
 } from "lucide-react";
 import { MotionConfig } from "motion/react";
 import { createDemoAdminApi, createEdgeAdminApi } from "./api";
+import { AdminLoginPage } from "./components/AdminLoginPage";
 import { BookingsPage } from "./components/BookingsPage";
 import { Toast } from "./components/FeedbackStates";
+import { MobileAppCard } from "./components/MobileAppCard";
 import { OverviewPage } from "./components/OverviewPage";
 import { ReportsPage } from "./components/ReportsPage";
 import { ReviewQueuePage } from "./components/ReviewQueuePage";
@@ -50,130 +52,32 @@ const primaryNav: Array<{
 
 const demoFallbackApi = createDemoAdminApi();
 
-function AdminSignIn({
-  onSignedIn,
-}: {
-  onSignedIn: () => void;
-}) {
-  const [email, setEmail] = useState("admin@sthavya.local");
-  const [password, setPassword] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState(false);
-
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    if (!supabaseClient) return;
-    setSubmitting(true);
-    setError(null);
-    try {
-      const { error: signInError } =
-        await supabaseClient.auth.signInWithPassword({
-          email: email.trim(),
-          password,
-        });
-      if (signInError) {
-        setError(signInError.message);
-        return;
-      }
-      onSignedIn();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Sign in failed.");
-    } finally {
-      setSubmitting(false);
-    }
-  }
-
-  return (
-    <div className="flex min-h-screen items-center justify-center bg-ground p-6 text-ink-900">
-      <div className="w-full max-w-sm rounded-xl border border-line bg-surface p-6">
-        <div className="mb-6 flex items-center gap-2.5">
-          <img
-            src="/Sthavya_Logo_Transparent.png"
-            alt="STHAVYA"
-            className="h-8 w-8 shrink-0 object-contain"
-          />
-          <div>
-            <h1 className="font-heading text-xl font-bold leading-6 text-ink-900">
-              STHAVYA Admin
-            </h1>
-            <p className="text-xs text-ink-500">
-              Sign in with your administrator account
-            </p>
-          </div>
-        </div>
-
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label
-              htmlFor="admin-email"
-              className="mb-1.5 block text-[13px] font-medium text-ink-700"
-            >
-              Email
-            </label>
-            <input
-              id="admin-email"
-              type="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className="h-9 w-full rounded-[8px] border border-control-border bg-surface px-3 text-sm text-ink-900"
-            />
-          </div>
-
-          <div>
-            <label
-              htmlFor="admin-password"
-              className="mb-1.5 block text-[13px] font-medium text-ink-700"
-            >
-              Password
-            </label>
-            <input
-              id="admin-password"
-              type="password"
-              required
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="h-9 w-full rounded-[8px] border border-control-border bg-surface px-3 text-sm text-ink-900"
-            />
-          </div>
-
-          {error && (
-            <p role="alert" className="text-xs font-medium text-danger-fg">
-              {error}
-            </p>
-          )}
-
-          <button
-            type="submit"
-            disabled={submitting}
-            className="inline-flex h-9 w-full items-center justify-center rounded-[8px] bg-blue-600 px-4 text-sm font-medium text-surface transition hover:bg-blue-700 disabled:opacity-50"
-          >
-            {submitting ? "Signing in..." : "Sign in"}
-          </button>
-        </form>
-      </div>
-    </div>
-  );
-}
-
 export function App({ api: injectedApi }: { api?: AdminApi }) {
   const useLiveAuth = !injectedApi && isSupabaseConfigured && supabaseClient !== null;
   const [authReady, setAuthReady] = useState(!useLiveAuth);
   const [hasSession, setHasSession] = useState(!useLiveAuth);
+  const deferAuthRedirectRef = useRef(false);
 
   useEffect(() => {
     if (!useLiveAuth || !supabaseClient) return;
     let active = true;
     void supabaseClient.auth.getSession().then(({ data }) => {
       if (!active) return;
-      setHasSession(data.session !== null);
+      if (!deferAuthRedirectRef.current) {
+        setHasSession(data.session !== null);
+      }
       setAuthReady(true);
     });
     const {
       data: { subscription },
     } = supabaseClient.auth.onAuthStateChange((_event, session) => {
       if (!active) return;
-      setHasSession(session !== null);
+      if (session === null) {
+        deferAuthRedirectRef.current = false;
+        setHasSession(false);
+      } else if (!deferAuthRedirectRef.current) {
+        setHasSession(true);
+      }
       setAuthReady(true);
     });
     return () => {
@@ -181,6 +85,34 @@ export function App({ api: injectedApi }: { api?: AdminApi }) {
       subscription.unsubscribe();
     };
   }, [useLiveAuth]);
+
+  const handleSignIn = useCallback(
+    async (email: string, password: string): Promise<boolean> => {
+      if (!supabaseClient) return false;
+      deferAuthRedirectRef.current = true;
+      try {
+        const { error: signInError } =
+          await supabaseClient.auth.signInWithPassword({
+            email: email.trim(),
+            password,
+          });
+        if (signInError) {
+          deferAuthRedirectRef.current = false;
+          return false;
+        }
+        return true;
+      } catch (err) {
+        deferAuthRedirectRef.current = false;
+        throw err;
+      }
+    },
+    [],
+  );
+
+  const handleSignedIn = useCallback(() => {
+    deferAuthRedirectRef.current = false;
+    setHasSession(true);
+  }, []);
 
   const api = useMemo<AdminApi>(() => {
     if (injectedApi) return injectedApi;
@@ -203,7 +135,7 @@ export function App({ api: injectedApi }: { api?: AdminApi }) {
   }
 
   if (useLiveAuth && !hasSession) {
-    return <AdminSignIn onSignedIn={() => setHasSession(true)} />;
+    return <AdminLoginPage signIn={handleSignIn} onSuccess={handleSignedIn} />;
   }
 
   return (
@@ -365,31 +297,36 @@ function AdminConsole({
         })}
       </nav>
 
-      {isExpanded && (
-        <div className="mt-4 space-y-2 border-t border-line pt-3">
-          <button
-            type="button"
-            onClick={() => setIsDark((d) => !d)}
-            className="flex h-9 w-full items-center gap-2 rounded-[12px] px-3 text-sm font-medium text-ink-700 hover:bg-ground hover:text-ink-900"
-          >
-            {isDark ? (
-              <Sun className="h-4 w-4" strokeWidth={1.75} />
-            ) : (
-              <Moon className="h-4 w-4" strokeWidth={1.75} />
-            )}
-            {isDark ? "Light mode" : "Dark mode"}
-          </button>
-          {onSignOut && (
+      {isExpanded ? (
+        <div className="mt-auto">
+          <MobileAppCard />
+          <div className="mt-3 space-y-2 border-t border-line pt-3">
             <button
               type="button"
-              onClick={onSignOut}
-              className="flex h-9 w-full items-center gap-2 rounded-[12px] px-3 text-sm font-medium text-danger-fg hover:bg-danger-bg"
+              onClick={() => setIsDark((d) => !d)}
+              className="flex h-9 w-full items-center gap-2 rounded-[12px] px-3 text-sm font-medium text-ink-700 hover:bg-ground hover:text-ink-900"
             >
-              <LogOut className="h-4 w-4" strokeWidth={1.75} />
-              Sign out
+              {isDark ? (
+                <Sun className="h-4 w-4" strokeWidth={1.75} />
+              ) : (
+                <Moon className="h-4 w-4" strokeWidth={1.75} />
+              )}
+              {isDark ? "Light mode" : "Dark mode"}
             </button>
-          )}
+            {onSignOut && (
+              <button
+                type="button"
+                onClick={onSignOut}
+                className="flex h-9 w-full items-center gap-2 rounded-[12px] px-3 text-sm font-medium text-danger-fg hover:bg-danger-bg"
+              >
+                <LogOut className="h-4 w-4" strokeWidth={1.75} />
+                Sign out
+              </button>
+            )}
+          </div>
         </div>
+      ) : (
+        <MobileAppCard compact />
       )}
     </>
   );
