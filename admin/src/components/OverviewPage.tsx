@@ -20,12 +20,22 @@ import {
   formatWaitDuration,
 } from "../utils/format";
 import { EmptyState } from "./EmptyState";
-import {
-  ErrorState,
-  GlobalSearchInput,
-  LoadingSkeleton,
-} from "./FeedbackStates";
+import { ErrorState, LoadingSkeleton } from "./FeedbackStates";
 import { StatusBadge } from "./StatusBadge";
+
+function formatAttentionBadge(
+  pendingCount: number,
+  openReportsCount: number,
+): string {
+  const parts: string[] = [];
+  if (pendingCount > 0) {
+    parts.push(`${pendingCount} pending ${pendingCount === 1 ? "listing" : "listings"}`);
+  }
+  if (openReportsCount > 0) {
+    parts.push(`${openReportsCount} open ${openReportsCount === 1 ? "report" : "reports"}`);
+  }
+  return parts.length > 0 ? parts.join(" · ") : "All clear";
+}
 
 export function OverviewPage({
   listings,
@@ -34,9 +44,6 @@ export function OverviewPage({
   loading,
   error,
   onRetry,
-  searchQuery,
-  onSearchChange,
-  onSearchSubmit,
   onOpenQueue,
   onOpenBookings,
   onOpenReports,
@@ -47,9 +54,9 @@ export function OverviewPage({
   loading: boolean;
   error: string | null;
   onRetry: () => void;
-  searchQuery: string;
-  onSearchChange: (q: string) => void;
-  onSearchSubmit: (q: string) => void;
+  searchQuery?: string;
+  onSearchChange?: (q: string) => void;
+  onSearchSubmit?: (q: string) => void;
   onOpenQueue: (filter?: ListingStatus | "ALL", listingId?: string) => void;
   onOpenBookings: (bookingId?: string) => void;
   onOpenReports: (reportId?: string) => void;
@@ -64,133 +71,100 @@ export function OverviewPage({
   const approvedCount = submittedListings.filter(
     (listing) => listing.status === "APPROVED",
   ).length;
-  const rejectedCount = submittedListings.filter(
-    (listing) => listing.status === "REJECTED",
-  ).length;
-  const suspendedCount = submittedListings.filter(
-    (listing) => listing.status === "SUSPENDED",
-  ).length;
   const openReports = reports.filter((report) => report.status === "OPEN");
+
+  // Order KPIs by urgency: Pending review, Open reports, Bookings, Approved bays
   const metrics = [
     {
       label: "Pending review",
-      detail: "Listings awaiting a decision",
       value: pendingListings.length,
       icon: ClipboardCheck,
+      urgent: pendingListings.length > 0,
       onClick: () => onOpenQueue("PENDING"),
     },
     {
-      label: "Approved bays",
-      detail: "Listings approved for booking",
-      value: approvedCount,
-      icon: BadgeCheck,
-      onClick: () => onOpenQueue("APPROVED"),
+      label: "Open reports",
+      value: openReports.length,
+      icon: Flag,
+      urgent: openReports.length > 0,
+      onClick: () => onOpenReports(),
     },
     {
       label: "Bookings",
-      detail: "Current reservations",
       value: bookings.length,
       icon: CalendarDays,
+      urgent: false,
       onClick: () => onOpenBookings(),
     },
     {
-      label: "Open reports",
-      detail: "Reports needing follow-up",
-      value: openReports.length,
-      icon: Flag,
-      onClick: () => onOpenReports(),
+      label: "Approved bays",
+      value: approvedCount,
+      icon: BadgeCheck,
+      urgent: false,
+      onClick: () => onOpenQueue("APPROVED"),
     },
   ];
 
-  const statusBreakdown: Array<{
-    status: ListingStatus;
-    label: string;
-    count: number;
-    color: string;
-  }> = [
-    {
-      status: "PENDING",
-      label: "Pending review",
-      count: pendingListings.length,
-      color: "var(--pending-fg)",
-    },
-    {
-      status: "APPROVED",
-      label: "Approved",
-      count: approvedCount,
-      color: "var(--success-fg)",
-    },
-    {
-      status: "REJECTED",
-      label: "Rejected",
-      count: rejectedCount,
-      color: "var(--danger-fg)",
-    },
-    {
-      status: "SUSPENDED",
-      label: "Suspended",
-      count: suspendedCount,
-      color: "var(--suspended-bg)",
-    },
-  ];
-  const totalSubmitted = statusBreakdown.reduce(
-    (total, item) => total + item.count,
-    0,
+  // Today: active vs upcoming bookings from existing status values
+  const activeBookings = bookings.filter(
+    (b) => b.status === "CHECKED_IN" || b.status === "OVERTIME",
   );
-  let chartOffset = 0;
-  const chartStops = statusBreakdown.map((item) => {
-    const nextOffset =
-      chartOffset + (totalSubmitted ? (item.count / totalSubmitted) * 360 : 0);
-    const stop = `${item.color} ${chartOffset}deg ${nextOffset}deg`;
-    chartOffset = nextOffset;
-    return stop;
-  });
-  const ringStyle = {
-    background:
-      totalSubmitted > 0
-        ? `conic-gradient(${chartStops.join(", ")})`
-        : "var(--neutral-bg)",
-  };
-  const recentBookings = bookings.slice(0, 5);
+  const upcomingBookings = bookings.filter((b) => b.status === "CONFIRMED");
+
+  // Listings by locality bar chart data (computed from real listings)
+  const localityCounts = new Map<string, number>();
+  for (const listing of submittedListings) {
+    const loc = (listing.locality ?? "Unspecified").trim() || "Unspecified";
+    localityCounts.set(loc, (localityCounts.get(loc) ?? 0) + 1);
+  }
+  const localityBars = Array.from(localityCounts.entries())
+    .map(([locality, count]) => ({ locality, count }))
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 6);
+  const maxLocalityCount = Math.max(
+    1,
+    ...localityBars.map((item) => item.count),
+  );
+
+  // Recent bookings (compact table)
+  const recentBookings = bookings.slice(0, 6);
 
   return (
-    <div className="ops-page overview-page flex w-full flex-col gap-6">
+    <div className="flex w-full flex-col gap-6">
       {error && <ErrorState message={error} onRetry={onRetry} />}
 
+      {/* 4 compact clickable KPI cards ordered by urgency */}
       <section
         aria-label="Key counts"
-        className="ops-metric-strip grid grid-cols-2 overflow-hidden rounded-2xl border border-line bg-surface lg:grid-cols-4"
+        className="grid grid-cols-2 gap-3 lg:grid-cols-4"
       >
-        {metrics.map((metric, index) => {
+        {metrics.map((metric) => {
           const Icon = metric.icon;
+          const isZero = !loading && metric.value === 0;
           return (
             <button
               key={metric.label}
               type="button"
               onClick={metric.onClick}
-              className={`ops-metric group relative flex min-h-[126px] items-start justify-between gap-3 px-4 py-4 text-left transition-colors hover:bg-blue-50/60 sm:gap-4 sm:px-6 sm:py-5 ${
-                index % 2 === 1 ? "border-l border-line" : ""
-              } ${
-                index > 1 ? "border-t border-line lg:border-t-0" : ""
-              } ${
-                index > 0 ? "lg:border-l lg:border-line" : ""
+              className={`group flex min-h-[84px] items-start justify-between gap-3 rounded-[12px] border border-border bg-card p-4 text-left transition-colors hover:bg-accent ${
+                metric.urgent ? "border-l-[3px] border-l-signal" : ""
               }`}
             >
-              <span className="absolute inset-x-0 top-0 h-[3px] scale-x-0 bg-marking transition-transform duration-200 group-hover:scale-x-100" />
               <span>
-                <span className="ops-metric-label block text-[13px] font-semibold text-ink-700">
+                <span className="block text-[13px] font-medium text-muted-foreground">
                   {metric.label}
                 </span>
-                <span className="ops-metric-value mt-2 block font-heading text-[34px] font-bold leading-none tracking-tight text-ink-900 tabular-nums">
+                <span
+                  className={`mt-1 block font-heading text-[28px] font-bold leading-8 tabular-nums ${
+                    isZero ? "text-muted-foreground" : "text-foreground"
+                  }`}
+                >
                   {loading ? "—" : metric.value}
-                </span>
-                <span className="ops-metric-detail mt-2 block text-xs text-ink-500">
-                  {metric.detail}
                 </span>
               </span>
               <Icon
-                className="mt-0.5 h-[18px] w-[18px] shrink-0 text-ink-500 transition-colors group-hover:text-route"
-                strokeWidth={1.7}
+                className="mt-0.5 h-[18px] w-[18px] shrink-0 text-muted-foreground group-hover:text-primary"
+                strokeWidth={1.75}
                 aria-hidden="true"
               />
             </button>
@@ -201,79 +175,83 @@ export function OverviewPage({
       {loading ? (
         <LoadingSkeleton rows={4} />
       ) : (
-        <div className="grid grid-cols-1 gap-5 xl:grid-cols-12">
-          <section className="ops-panel ops-work-queue overflow-hidden rounded-2xl border border-line bg-surface xl:col-span-8">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4 sm:px-6">
-              <div>
-                <h2 className="font-heading text-[19px] font-bold leading-6 text-ink-900">
-                  Next up
-                </h2>
-                <p className="mt-1 text-[13px] text-ink-500">
-                  Listings and reports that need an operator.
-                </p>
-              </div>
-              <span className="rounded-full bg-ground px-2.5 py-1 text-xs font-medium text-ink-700 tabular-nums">
-                {pendingListings.length + openReports.length} to review
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+          {/* Needs attention (2/3) */}
+          <section className="overflow-hidden rounded-[12px] border border-border bg-card lg:col-span-8">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
+              <h2 className="text-[16px] font-semibold text-foreground">
+                Needs attention
+              </h2>
+              <span
+                className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[12px] font-medium tabular-nums ${
+                  pendingListings.length + openReports.length > 0
+                    ? "bg-warning-bg text-warning"
+                    : "bg-neutral-bg text-neutral"
+                }`}
+              >
+                {formatAttentionBadge(
+                  pendingListings.length,
+                  openReports.length,
+                )}
               </span>
             </div>
 
             {pendingListings.length === 0 && openReports.length === 0 ? (
-              <div className="p-5">
-                <EmptyState variant="queue" />
+              <div className="p-4">
+                <EmptyState
+                  variant="queue"
+                  title="Nothing is waiting for review right now."
+                  action={
+                    <button
+                      type="button"
+                      onClick={() => onOpenQueue("APPROVED")}
+                      className="inline-flex h-9 items-center rounded-[8px] border border-border bg-card px-3 text-[13px] font-medium text-foreground hover:bg-accent"
+                    >
+                      View approved listings
+                    </button>
+                  }
+                />
               </div>
             ) : (
-              <div className="divide-y divide-line">
+              <div className="divide-y divide-border">
                 {pendingListings.map((listing) => (
                   <button
                     key={listing.id}
                     type="button"
                     onClick={() => onOpenQueue("PENDING", listing.id)}
-                    className="ops-list-row group flex min-h-[82px] w-full items-center justify-between gap-4 px-5 py-4 text-left transition-colors hover:bg-ground/70 sm:px-6"
+                    className="group flex min-h-[68px] w-full items-center justify-between gap-4 px-4 py-3 text-left transition-colors hover:bg-accent"
                   >
-                    <span className="flex min-w-0 items-center gap-4">
-                      <span className="flex h-11 w-[58px] shrink-0 items-center justify-center rounded-lg border border-line bg-ground text-ink-500">
+                    <span className="flex min-w-0 items-center gap-3">
+                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[8px] border border-border bg-muted text-muted-foreground">
                         <ImageIcon
                           className="h-[18px] w-[18px]"
-                          strokeWidth={1.7}
+                          strokeWidth={1.75}
                           aria-hidden="true"
                         />
                       </span>
                       <span className="min-w-0">
-                        <span className="block truncate text-[15px] font-semibold text-ink-900">
+                        <span className="block truncate text-[14px] font-semibold text-foreground">
                           {listing.title ?? "Untitled listing"}
                         </span>
-                        <span className="mt-1 flex flex-wrap items-center gap-x-2 text-[13px] text-ink-500">
-                          <span>{listing.locality ?? "Locality not set"}</span>
-                          {listing.vehicle_types.length > 0 && (
-                            <>
-                              <span aria-hidden="true" className="text-line">
-                                /
-                              </span>
-                              <span>
-                                {listing.vehicle_types
-                                  .map(formatVehicleType)
-                                  .join(", ")}
-                              </span>
-                            </>
-                          )}
+                        <span className="block truncate text-[12px] text-muted-foreground">
+                          {listing.locality ?? "Locality not set"}
                         </span>
                       </span>
                     </span>
-
-                    <span className="flex shrink-0 items-center gap-4">
+                    <span className="flex shrink-0 items-center gap-3">
                       <span className="hidden text-right sm:block">
-                        <span className="block text-sm font-semibold text-ink-900 tabular-nums">
+                        <span className="block text-[13px] font-semibold text-foreground tabular-nums">
                           {listing.hourly_rate_paise === null
                             ? "—"
                             : `${formatMoney(listing.hourly_rate_paise)}/hr`}
                         </span>
-                        <span className="mt-1 block text-xs text-ink-500 tabular-nums">
+                        <span className="block text-[12px] text-muted-foreground tabular-nums">
                           Waiting {formatWaitDuration(listing.created_at)}
                         </span>
                       </span>
                       <ChevronRight
-                        className="h-4 w-4 text-ink-500 transition-transform group-hover:translate-x-0.5 group-hover:text-route"
-                        strokeWidth={1.8}
+                        className="h-4 w-4 text-muted-foreground group-hover:text-primary"
+                        strokeWidth={1.75}
                         aria-hidden="true"
                       />
                     </span>
@@ -285,31 +263,30 @@ export function OverviewPage({
                     key={report.id}
                     type="button"
                     onClick={() => onOpenReports(report.id)}
-                    className="ops-list-row group flex min-h-[82px] w-full items-center justify-between gap-4 px-5 py-4 text-left transition-colors hover:bg-ground/70 sm:px-6"
+                    className="group flex min-h-[68px] w-full items-center justify-between gap-4 px-4 py-3 text-left transition-colors hover:bg-accent"
                   >
-                    <span className="flex min-w-0 items-center gap-4">
-                      <span className="flex h-11 w-[58px] shrink-0 items-center justify-center rounded-lg border border-pending-fg/15 bg-pending-bg text-pending-fg">
+                    <span className="flex min-w-0 items-center gap-3">
+                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[8px] bg-warning-bg text-warning">
                         <Flag
                           className="h-[18px] w-[18px]"
-                          strokeWidth={1.7}
+                          strokeWidth={1.75}
                           aria-hidden="true"
                         />
                       </span>
                       <span className="min-w-0">
-                        <span className="block truncate text-[15px] font-semibold text-ink-900">
+                        <span className="block truncate text-[14px] font-semibold text-foreground">
                           {report.listing_title}
                         </span>
-                        <span className="mt-1 block truncate text-[13px] text-ink-500">
+                        <span className="block truncate text-[12px] text-muted-foreground">
                           {report.reason}
                         </span>
                       </span>
                     </span>
-
                     <span className="flex shrink-0 items-center gap-3">
                       <StatusBadge status={report.status} />
                       <ChevronRight
-                        className="h-4 w-4 text-ink-500 transition-transform group-hover:translate-x-0.5 group-hover:text-route"
-                        strokeWidth={1.8}
+                        className="h-4 w-4 text-muted-foreground group-hover:text-primary"
+                        strokeWidth={1.75}
                         aria-hidden="true"
                       />
                     </span>
@@ -319,120 +296,207 @@ export function OverviewPage({
             )}
           </section>
 
-          <aside className="ops-panel ops-status-panel overflow-hidden rounded-2xl border border-line bg-surface xl:col-span-4">
-            <div className="border-b border-line px-5 py-4 sm:px-6">
-              <h2 className="font-heading text-[19px] font-bold leading-6 text-ink-900">
-                Listing mix
+          {/* Today (1/3): active and upcoming */}
+          <section className="overflow-hidden rounded-[12px] border border-border bg-card lg:col-span-4">
+            <div className="border-b border-border px-4 py-3">
+              <h2 className="text-[16px] font-semibold text-foreground">
+                Today
               </h2>
-              <p className="mt-1 text-[13px] text-ink-500">
-                Submitted inventory by review state.
-              </p>
             </div>
-            <div className="flex items-center gap-5 px-5 py-5 sm:px-6">
-              <div
-                className="status-ring"
-                style={ringStyle}
-                role="img"
-                aria-label={`${totalSubmitted} submitted listings across review states`}
-              >
-                <span className="status-ring-center">
-                  <strong className="font-heading text-[26px] font-bold leading-none text-ink-900 tabular-nums">
-                    {totalSubmitted}
-                  </strong>
-                  <span className="mt-1 text-[10px] font-medium text-ink-500">
-                    submitted
-                  </span>
-                </span>
-              </div>
-              <div className="min-w-0 flex-1 space-y-3">
-                {statusBreakdown.map((item) => (
-                  <button
-                    key={item.status}
-                    type="button"
-                    onClick={() => onOpenQueue(item.status)}
-                    className="group flex w-full items-center justify-between gap-2 text-left"
-                  >
-                    <span className="flex min-w-0 items-center gap-2.5">
-                      <span
-                        className="h-2 w-2 shrink-0 rounded-[2px]"
-                        style={{ backgroundColor: item.color }}
-                        aria-hidden="true"
-                      />
-                      <span className="truncate text-[13px] font-medium text-ink-700 group-hover:text-ink-900">
-                        {item.label}
-                      </span>
-                    </span>
-                    <span className="text-[13px] font-semibold text-ink-900 tabular-nums">
-                      {item.count}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          </aside>
-
-          <section className="ops-panel ops-bookings-panel overflow-hidden rounded-2xl border border-line bg-surface xl:col-span-12">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4 sm:px-6">
-              <div>
-                <h2 className="font-heading text-[19px] font-bold leading-6 text-ink-900">
-                  Recent bookings
-                </h2>
-                <p className="mt-1 text-[13px] text-ink-500">
-                  Latest reservations from this workspace.
+            <div className="grid grid-cols-2 divide-x divide-border border-b border-border">
+              <div className="p-4">
+                <p className="text-[12px] text-muted-foreground">Active now</p>
+                <p
+                  className={`mt-1 font-heading text-[24px] font-bold tabular-nums ${
+                    activeBookings.length === 0
+                      ? "text-muted-foreground"
+                      : "text-foreground"
+                  }`}
+                >
+                  {activeBookings.length}
                 </p>
               </div>
+              <div className="p-4">
+                <p className="text-[12px] text-muted-foreground">Upcoming</p>
+                <p
+                  className={`mt-1 font-heading text-[24px] font-bold tabular-nums ${
+                    upcomingBookings.length === 0
+                      ? "text-muted-foreground"
+                      : "text-foreground"
+                  }`}
+                >
+                  {upcomingBookings.length}
+                </p>
+              </div>
+            </div>
+            <div className="p-4">
+              {activeBookings.length === 0 && upcomingBookings.length === 0 ? (
+                <p className="text-[13px] text-muted-foreground">
+                  No active or upcoming bookings.
+                </p>
+              ) : (
+                <ul className="space-y-2">
+                  {[...activeBookings, ...upcomingBookings]
+                    .slice(0, 4)
+                    .map((booking) => (
+                      <li key={booking.id}>
+                        <button
+                          type="button"
+                          onClick={() => onOpenBookings(booking.id)}
+                          className="flex w-full items-center justify-between gap-2 rounded-[8px] px-2 py-1.5 text-left text-[13px] hover:bg-accent"
+                        >
+                          <span className="truncate font-medium text-foreground">
+                            {booking.listing}
+                          </span>
+                          <StatusBadge status={booking.status} />
+                        </button>
+                      </li>
+                    ))}
+                </ul>
+              )}
+            </div>
+          </section>
+
+          {/* Bookings, last 7 days (bar) */}
+          <section className="overflow-hidden rounded-[12px] border border-border bg-card lg:col-span-6">
+            <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
+              <h2 className="text-[16px] font-semibold text-foreground">
+                Bookings, last 7 days
+              </h2>
+              <span className="text-[12px] font-medium text-muted-foreground tabular-nums">
+                {bookings.length} total
+              </span>
+            </div>
+            <div className="flex min-h-[168px] flex-col items-center justify-center p-4 text-center">
+              <p className="text-[13px] text-muted-foreground">
+                Daily booking timestamps are not returned by the current demo
+                dataset.
+              </p>
               <button
                 type="button"
                 onClick={() => onOpenBookings()}
-                className="inline-flex min-h-10 items-center gap-2 rounded-lg px-3 text-[13px] font-semibold text-route transition-colors hover:bg-blue-50"
+                className="mt-3 inline-flex h-9 items-center gap-1 rounded-[8px] border border-border bg-card px-3 text-[13px] font-medium text-primary hover:bg-accent"
+              >
+                Open bookings
+                <ArrowUpRight className="h-4 w-4" strokeWidth={1.75} />
+              </button>
+            </div>
+          </section>
+
+          {/* Listings by locality (bar) */}
+          <section className="overflow-hidden rounded-[12px] border border-border bg-card lg:col-span-6">
+            <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
+              <h2 className="text-[16px] font-semibold text-foreground">
+                Listings by locality
+              </h2>
+              <span className="text-[12px] font-medium text-muted-foreground tabular-nums">
+                {submittedListings.length} submitted
+              </span>
+            </div>
+            <div className="p-4">
+              {localityBars.length === 0 ? (
+                <p className="py-10 text-center text-[13px] text-muted-foreground">
+                  No submitted listings yet.
+                </p>
+              ) : (
+                <div className="space-y-3" role="list" aria-label="Listings by locality">
+                  {localityBars.map((item) => {
+                    const widthPct = Math.max(
+                      6,
+                      Math.round((item.count / maxLocalityCount) * 100),
+                    );
+                    return (
+                      <div key={item.locality} role="listitem" className="space-y-1">
+                        <div className="flex items-center justify-between gap-2 text-[13px]">
+                          <span className="truncate font-medium text-foreground">
+                            {item.locality}
+                          </span>
+                          <span className="shrink-0 font-semibold text-foreground tabular-nums">
+                            {item.count}
+                          </span>
+                        </div>
+                        <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
+                          <div
+                            className="h-full rounded-full bg-primary transition-[width] duration-300"
+                            style={{ width: `${widthPct}%` }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </section>
+
+          {/* Recent bookings table */}
+          <section className="overflow-hidden rounded-[12px] border border-border bg-card lg:col-span-12">
+            <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
+              <h2 className="text-[16px] font-semibold text-foreground">
+                Recent bookings
+              </h2>
+              <button
+                type="button"
+                onClick={() => onOpenBookings()}
+                className="inline-flex h-8 items-center gap-1 rounded-[8px] px-2.5 text-[13px] font-medium text-primary hover:bg-accent"
               >
                 All bookings
-                <ArrowUpRight className="h-4 w-4" strokeWidth={1.8} />
+                <ArrowUpRight className="h-4 w-4" strokeWidth={1.75} />
               </button>
             </div>
 
             {recentBookings.length === 0 ? (
-              <div className="p-5">
+              <div className="p-4">
                 <EmptyState
                   variant="bookings"
                   title="No bookings yet. Reservations will appear here."
                 />
               </div>
             ) : (
-              <div className="divide-y divide-line">
-                {recentBookings.map((booking) => (
-                  <button
-                    key={booking.id}
-                    type="button"
-                    onClick={() => onOpenBookings(booking.id)}
-                    className="group grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-4 px-5 py-3.5 text-left transition-colors hover:bg-ground/70 sm:grid-cols-[minmax(0,1.3fr)_minmax(120px,0.8fr)_auto_auto] sm:px-6"
-                  >
-                    <span className="min-w-0">
-                      <span className="block truncate text-[14px] font-semibold text-ink-900">
-                        {booking.listing}
-                      </span>
-                      <span className="mt-1 block font-mono text-[11px] text-ink-500">
-                        {formatShortRef(booking.id)}
-                      </span>
-                    </span>
-                    <span className="hidden text-[13px] text-ink-700 sm:block">
-                      {formatVehicleType(booking.vehicle)}
-                    </span>
-                    <span className="justify-self-end">
-                      <StatusBadge status={booking.status} />
-                    </span>
-                    <span className="flex items-center gap-2 justify-self-end text-right">
-                      <span className="text-[14px] font-semibold text-ink-900 tabular-nums">
-                        {formatMoney(booking.amount_paise)}
-                      </span>
-                      <ChevronRight
-                        className="h-4 w-4 text-ink-500 transition-transform group-hover:translate-x-0.5 group-hover:text-route"
-                        strokeWidth={1.8}
-                        aria-hidden="true"
-                      />
-                    </span>
-                  </button>
-                ))}
+              <div className="overflow-x-auto">
+                <table className="w-full border-collapse text-left text-[13px]">
+                  <thead className="border-b border-border bg-muted/40 text-muted-foreground">
+                    <tr>
+                      <th className="px-4 py-2.5 font-medium">Ref</th>
+                      <th className="px-4 py-2.5 font-medium">Space</th>
+                      <th className="px-4 py-2.5 font-medium">Vehicle</th>
+                      <th className="px-4 py-2.5 text-right font-medium">Amount</th>
+                      <th className="px-4 py-2.5 font-medium">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {recentBookings.map((booking) => (
+                      <tr
+                        key={booking.id}
+                        tabIndex={0}
+                        onClick={() => onOpenBookings(booking.id)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            onOpenBookings(booking.id);
+                          }
+                        }}
+                        className="cursor-pointer transition-colors hover:bg-accent"
+                      >
+                        <td className="px-4 py-2.5 font-mono text-[12px] text-foreground tabular-nums">
+                          {formatShortRef(booking.id)}
+                        </td>
+                        <td className="max-w-[260px] truncate px-4 py-2.5 font-medium text-foreground">
+                          {booking.listing}
+                        </td>
+                        <td className="px-4 py-2.5 text-muted-foreground">
+                          {formatVehicleType(booking.vehicle)}
+                        </td>
+                        <td className="px-4 py-2.5 text-right font-semibold text-foreground tabular-nums">
+                          {formatMoney(booking.amount_paise)}
+                        </td>
+                        <td className="px-4 py-2.5">
+                          <StatusBadge status={booking.status} />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
             )}
           </section>
