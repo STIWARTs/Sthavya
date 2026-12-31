@@ -55,9 +55,12 @@ export function BookingsPage({
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-6">
-      <header className="flex flex-wrap items-center justify-between gap-4">
+    <div className="ops-page bookings-page mx-auto flex w-full max-w-[1440px] flex-col gap-6">
+      <header className="ops-page-header flex flex-wrap items-center justify-between gap-4">
         <div>
+          <p className="mb-1 text-[12px] font-semibold text-route">
+            Reservation ledger
+          </p>
           <h1 className="font-heading text-2xl font-bold leading-8 text-ink-900">
             Bookings
           </h1>
@@ -83,8 +86,8 @@ export function BookingsPage({
           }
         />
       ) : (
-        <div className="overflow-x-auto rounded-xl border border-line bg-surface">
-          <table className="w-full min-w-[640px] border-collapse text-left">
+        <div className="ops-table-wrap">
+          <table className="ops-table min-w-[640px]">
             <thead className="sticky top-0 border-b border-line bg-surface">
               <tr className="text-[13px] font-medium leading-[18px] text-ink-700">
                 <th className="px-4 py-3 font-medium">Reference</th>
@@ -110,7 +113,7 @@ export function BookingsPage({
                       }
                     }}
                     className={`h-[52px] cursor-pointer transition ${
-                      isSelected ? "bg-blue-50" : "hover:bg-ground"
+                      isSelected ? "is-selected" : ""
                     }`}
                   >
                     <td className="px-4 py-2">

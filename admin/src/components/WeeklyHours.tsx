@@ -26,7 +26,7 @@ export function WeeklyHours({ hours }: { hours: ListingHour[] }) {
   }
 
   return (
-    <div className="rounded-xl border border-line bg-surface p-4">
+    <div className="ops-evidence-panel rounded-xl border border-line bg-surface p-4">
       <div className="mb-3 flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 text-[13px] font-medium text-ink-700">
           <Clock className="h-4 w-4 text-ink-500" strokeWidth={1.75} />

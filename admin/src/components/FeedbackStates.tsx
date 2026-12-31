@@ -43,7 +43,7 @@ export function GlobalSearchInput({
         e.preventDefault();
         onSubmit?.(value);
       }}
-      className="relative w-full sm:w-[360px]"
+      className="ops-search relative w-full sm:w-[360px]"
     >
       <Search
         className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-ink-500"
@@ -56,7 +56,7 @@ export function GlobalSearchInput({
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
         aria-label={ariaLabel}
-        className="h-9 w-full rounded-[8px] border border-control-border bg-surface pr-8 pl-9 text-sm text-ink-900 placeholder:text-ink-500"
+        className="ops-search-field h-9 w-full rounded-[8px] border border-control-border bg-surface pr-8 pl-9 text-sm text-ink-900 placeholder:text-ink-500"
       />
       <kbd
         aria-hidden="true"

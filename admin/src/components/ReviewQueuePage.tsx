@@ -566,9 +566,12 @@ export function ReviewQueuePage({
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-6">
-      <header className="flex flex-wrap items-start justify-between gap-4">
+    <div className="ops-page queue-page mx-auto flex w-full max-w-[1440px] flex-col gap-6">
+      <header className="ops-page-header flex flex-wrap items-start justify-between gap-4">
         <div>
+          <p className="mb-1 text-[12px] font-semibold text-route">
+            Listing review
+          </p>
           <h1 className="font-heading text-2xl font-bold leading-8 text-ink-900">
             Review queue
           </h1>
@@ -593,7 +596,7 @@ export function ReviewQueuePage({
       <div
         role="tablist"
         aria-label="Filter submissions by status"
-        className="flex flex-wrap items-center gap-6 border-b border-line"
+        className="ops-tabs flex flex-wrap items-center gap-6 border-b border-line"
       >
         {statusTabs.map((tab) => {
           const isSelected = statusFilter === tab.value;
@@ -654,11 +657,11 @@ export function ReviewQueuePage({
           }
         />
       ) : (
-        <div className="grid items-start gap-6 lg:grid-cols-[290px_minmax(0,1fr)] xl:grid-cols-[290px_minmax(0,1fr)_310px]">
+        <div className="ops-review-layout grid items-start gap-6 lg:grid-cols-[290px_minmax(0,1fr)] xl:grid-cols-[290px_minmax(0,1fr)_310px]">
           {/* Queue selector (<1024px) + sticky scrollable list (>=1024px) */}
           <div>
             {/* Compact selector below 1024px */}
-            <div className="rounded-xl border border-line bg-surface p-3 lg:hidden">
+            <div className="ops-submission-picker rounded-xl border border-line bg-surface p-3 lg:hidden">
               <label
                 htmlFor="listing-selector"
                 className="mb-1.5 block text-[13px] font-medium text-ink-700"
@@ -681,7 +684,7 @@ export function ReviewQueuePage({
             </div>
 
             {/* Sticky scrollable list at >=1024px */}
-            <div className="hidden overflow-hidden rounded-xl border border-line bg-surface lg:sticky lg:top-6 lg:flex lg:max-h-[calc(100vh-140px)] lg:flex-col">
+            <div className="ops-submission-picker hidden overflow-hidden rounded-xl border border-line bg-surface lg:sticky lg:top-6 lg:flex lg:max-h-[calc(100vh-140px)] lg:flex-col">
               <div className="shrink-0 border-b border-line px-4 py-3 text-[13px] font-medium text-ink-700">
                 Submissions ({filtered.length})
               </div>
@@ -723,7 +726,7 @@ export function ReviewQueuePage({
           {selected && (
             <div className="min-w-0 space-y-4">
               {/* Summary header panel */}
-              <section className="rounded-xl border border-line bg-surface p-5">
+              <section className="ops-evidence-panel rounded-xl border border-line bg-surface p-5">
                 <div className="flex flex-wrap items-start justify-between gap-4">
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2.5">
@@ -755,7 +758,7 @@ export function ReviewQueuePage({
               </section>
 
               {/* Photo grid */}
-              <section className="rounded-xl border border-line bg-surface p-4">
+              <section className="ops-evidence-panel rounded-xl border border-line bg-surface p-4">
                 <div className="mb-3 flex items-center justify-between">
                   <div className="flex items-center gap-1.5 text-[13px] font-medium text-ink-700">
                     <ImageIcon
@@ -781,7 +784,7 @@ export function ReviewQueuePage({
               </section>
 
               {/* Authority document */}
-              <section className="rounded-xl border border-line bg-surface p-4">
+              <section className="ops-evidence-panel rounded-xl border border-line bg-surface p-4">
                 <div className="mb-3 flex items-center gap-1.5 text-[13px] font-medium text-ink-700">
                   <FileText
                     className="h-4 w-4 text-ink-500"
@@ -880,7 +883,7 @@ export function ReviewQueuePage({
 
           {/* Right Column: Decision Panel */}
           {selected && (
-            <aside className="sticky bottom-0 z-10 rounded-xl border border-line bg-surface p-5 space-y-4 lg:sticky lg:top-6 lg:bottom-auto">
+            <aside className="ops-decision-panel sticky bottom-0 z-10 rounded-xl border border-line bg-surface p-5 space-y-4 lg:sticky lg:top-6 lg:bottom-auto">
               <div className="flex items-center justify-between gap-2 border-b border-line pb-3">
                 <h2 className="font-heading text-[17px] font-semibold leading-6 text-ink-900">
                   Review decision

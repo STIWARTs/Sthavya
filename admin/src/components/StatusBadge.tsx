@@ -82,7 +82,7 @@ export function StatusBadge({ status }: { status: AnyStatus }) {
   const Icon = cfg.icon;
   return (
     <span
-      className={`inline-flex h-6 shrink-0 items-center gap-1.5 rounded-[6px] px-2 text-xs font-semibold whitespace-nowrap ${cfg.styleClass}`}
+      className={`inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-xs font-semibold whitespace-nowrap ${cfg.styleClass}`}
     >
       <Icon className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
       {cfg.label}

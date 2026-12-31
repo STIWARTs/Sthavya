@@ -86,11 +86,11 @@ const inputBaseStyle: React.CSSProperties = {
   width: "100%",
   marginTop: 4,
   padding: 12,
-  border: "3px solid #fff",
-  borderRadius: 10,
-  fontSize: 17,
+  border: "1px solid #becbd6",
+  borderRadius: 7,
+  fontSize: 16,
   backgroundColor: "#fff",
-  color: "#0E1A45",
+  color: "#16283d",
 };
 
 const eyeButtonStyle: React.CSSProperties = {
@@ -106,7 +106,7 @@ const eyeButtonStyle: React.CSSProperties = {
   border: 0,
   borderRadius: 7,
   background: "transparent",
-  color: "#0E1A45",
+  color: "#16283d",
   cursor: "pointer",
   padding: 0,
 };
@@ -194,10 +194,11 @@ function MobileStackedLogin({ signIn, onSuccess }: AdminLoginPageProps) {
 
   return (
     <div
+      className="sthavya-login-mobile"
       style={{
         minHeight: "100vh",
-        backgroundColor: "#0E1A45",
-        fontFamily: "Hind, system-ui, sans-serif",
+        backgroundColor: "#14253a",
+        fontFamily: '"Inter", system-ui, sans-serif',
         color: "#fff",
         display: "flex",
         alignItems: "center",
@@ -205,7 +206,7 @@ function MobileStackedLogin({ signIn, onSuccess }: AdminLoginPageProps) {
         padding: 24,
       }}
     >
-      <div style={{ width: "100%", maxWidth: 400 }}>
+      <div className="sthavya-login-panel" style={{ width: "100%", maxWidth: 400 }}>
         <h1
           style={{
             margin: 0,
@@ -213,7 +214,7 @@ function MobileStackedLogin({ signIn, onSuccess }: AdminLoginPageProps) {
             fontSize: 34,
             fontWeight: 700,
             letterSpacing: "0.01em",
-            fontFamily: "Hind, system-ui, sans-serif",
+            fontFamily: '"Plus Jakarta Sans", "Inter", system-ui, sans-serif',
           }}
         >
           STHAVYA ADMIN
@@ -238,7 +239,7 @@ function MobileStackedLogin({ signIn, onSuccess }: AdminLoginPageProps) {
               name="email"
               autoComplete="username"
               required
-              className="sthavya-drive-input"
+              className="sthavya-drive-input sthavya-login-input"
               style={inputBaseStyle}
             />
           </label>
@@ -251,7 +252,7 @@ function MobileStackedLogin({ signIn, onSuccess }: AdminLoginPageProps) {
                 type={showPassword ? "text" : "password"}
                 name="password"
                 autoComplete="current-password"
-                className="sthavya-drive-input"
+                className="sthavya-drive-input sthavya-login-input"
                 style={{ ...inputBaseStyle, marginTop: 0, paddingRight: 44 }}
               />
               <button
@@ -275,7 +276,7 @@ function MobileStackedLogin({ signIn, onSuccess }: AdminLoginPageProps) {
                 textAlign: "center",
                 fontSize: 16,
                 fontWeight: 700,
-                color: isError ? "#FFD66B" : "#2FE07A",
+                color: isError ? "#FFD66B" : "#5BC99B",
               }}
             >
               {status}
@@ -285,13 +286,14 @@ function MobileStackedLogin({ signIn, onSuccess }: AdminLoginPageProps) {
           <button
             type="submit"
             disabled={submitting}
+            className="sthavya-login-submit"
             style={{
               width: "100%",
               padding: 12,
               border: 0,
-              borderRadius: 10,
-              backgroundColor: "#F5B800",
-              color: "#0E1A45",
+              borderRadius: 7,
+              backgroundColor: "#E8B83E",
+              color: "#14253A",
               fontWeight: 700,
               fontSize: 16,
               cursor: submitting ? "wait" : "pointer",
@@ -458,8 +460,8 @@ function DriveLoginCanvas({
     const spawnConfetti = (accentColor?: string) => {
       if (calm) return;
       const palette = accentColor
-        ? [accentColor, "#F5B800", "#2FE07A", "#FFFFFF"]
-        : ["#F5B800", "#2FE07A", "#FF7A59", "#5B8DEF"];
+        ? [accentColor, "#E8B83E", "#5BC99B", "#FFFFFF"]
+        : ["#E8B83E", "#5BC99B", "#FF7A59", "#5B8DEF"];
       for (let i = 0; i < 160; i++) {
         conf.push({
           x: 600,
@@ -1103,7 +1105,7 @@ function DriveLoginCanvas({
       };
       const text = (label: string, x: number, y: number, size: number, f: string) => {
         g.fillStyle = f;
-        g.font = `700 ${size}px Hind,system-ui,sans-serif`;
+        g.font = `700 ${size}px "Plus Jakarta Sans",system-ui,sans-serif`;
         g.textAlign = "center";
         g.fillText(label, x, y);
       };
@@ -1166,7 +1168,7 @@ function DriveLoginCanvas({
       };
 
       g.save();
-      g.fillStyle = "#18234F";
+      g.fillStyle = "#14253A";
       g.fillRect(0, 0, vw, vh);
       g.translate(offsetX, offsetY);
       g.scale(scale, scale);
@@ -1204,7 +1206,7 @@ function DriveLoginCanvas({
             8,
           );
         }
-        g.strokeStyle = ok ? "#2FE07A" : "#fff";
+        g.strokeStyle = ok ? "#5BC99B" : "#fff";
         g.lineWidth = 5;
         g.setLineDash([18, 10]);
         g.strokeRect(b.x, b.y, 300, 170);
@@ -1222,9 +1224,9 @@ function DriveLoginCanvas({
         "#7F8BC0",
       );
 
-      for (const x of [520, 660]) box(x, 0, 20, 280, "#F5B800", 6);
+      for (const x of [520, 660]) box(x, 0, 20, 280, "#E8B83E", 6);
       text("DASHBOARD", 600, 70, 17, "#fff");
-      text("▲", 600, 45, 26, "#2FE07A");
+      text("▲", 600, 45, 26, "#5BC99B");
 
       g.save();
       g.translate(542, 270);
@@ -1233,16 +1235,16 @@ function DriveLoginCanvas({
       for (let x = 20; x < 110; x += 36) box(x, -8, 18, 16, "#FF4D4F");
       g.restore();
 
-      disc(530, 270, 19, "#0E1A45");
-      disc(530, 270, 10, E.value && E.checkValidity() ? "#2FE07A" : "#FF4D4F");
-      disc(670, 270, 19, "#0E1A45");
-      disc(670, 270, 10, P.value.length >= 6 ? "#2FE07A" : "#FF4D4F");
+      disc(530, 270, 19, "#14253A");
+      disc(530, 270, 10, E.value && E.checkValidity() ? "#5BC99B" : "#C8554D");
+      disc(670, 270, 19, "#14253A");
+      disc(670, 270, 10, P.value.length >= 6 ? "#5BC99B" : "#C8554D");
 
       for (const o of coins) {
         if (!o.got) {
           const w = 1 + Math.sin(t / 250 + o.x) * 0.12;
-          disc(o.x, o.y, 17 * w, "#F5B800");
-          text("₹", o.x, o.y + 7, 20, "#0E1A45");
+          disc(o.x, o.y, 17 * w, "#E8B83E");
+          text("₹", o.x, o.y + 7, 20, "#14253A");
         }
       }
 
@@ -1276,7 +1278,7 @@ function DriveLoginCanvas({
       }
 
       for (const q of conf) box(q.x, q.y, 8, 12, q.c, 2);
-      text(`₹ ${earned} earned`, viewLeft + 85, viewTop + 42, 22, "#F5B800");
+      text(`₹ ${earned} earned`, viewLeft + 85, viewTop + 42, 22, "#E8B83E");
 
       // Top-right live lobby indicator (5 slot dots + count)
       const activeSlots = new Set<number>();
@@ -1395,7 +1397,7 @@ function DriveLoginCanvas({
               name="email"
               autoComplete="username"
               required
-              className="sthavya-drive-input"
+              className="sthavya-drive-input sthavya-login-input"
               style={inputBaseStyle}
             />
           </label>
@@ -1417,7 +1419,7 @@ function DriveLoginCanvas({
                 type={showPassword ? "text" : "password"}
                 name="password"
                 autoComplete="current-password"
-                className="sthavya-drive-input"
+                className="sthavya-drive-input sthavya-login-input"
                 style={{ ...inputBaseStyle, marginTop: 0, paddingRight: 44 }}
               />
               <button
