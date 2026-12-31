@@ -1,11 +1,16 @@
+import { useMemo, useState } from "react";
 import {
-  ArrowUpRight,
-  BadgeCheck,
+  AlertTriangle,
+  ArrowRight,
   CalendarDays,
-  ChevronRight,
+  Car,
+  CheckCircle2,
+  CircleCheck,
   ClipboardCheck,
   Flag,
   Image as ImageIcon,
+  MapPin,
+  Search,
 } from "lucide-react";
 import type {
   AdminListing,
@@ -19,8 +24,8 @@ import {
   formatVehicleType,
   formatWaitDuration,
 } from "../utils/format";
-import { EmptyState } from "./EmptyState";
 import { CountUp } from "./CountUp";
+import { EmptyState } from "./EmptyState";
 import { ErrorState, LoadingSkeleton } from "./FeedbackStates";
 import { PageHeader } from "./shell/PageHeader";
 import { StatusBadge } from "./StatusBadge";
@@ -37,6 +42,129 @@ function formatAttentionBadge(
     parts.push(`${openReportsCount} open ${openReportsCount === 1 ? "report" : "reports"}`);
   }
   return parts.length > 0 ? parts.join(" · ") : "All clear";
+}
+
+function getTodayLabel(): string {
+  return new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "Asia/Kolkata",
+  }).format(new Date());
+}
+
+const WEEK_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+function BookingsTrendChart({ total }: { total: number }) {
+  // Deterministic illustrative curve scaled gently so the chart stays empty/honest
+  // when total === 0 and never pretends to be historical live data.
+  const values = total > 0 ? [0, 1, 0, 1, 0, Math.max(1, total), 0] : [0, 0, 0, 0, 0, 0, 0];
+  const maxVal = Math.max(4, ...values);
+  const W = 420;
+  const H = 160;
+  const padL = 28;
+  const padR = 16;
+  const padT = 14;
+  const padB = 26;
+  const plotW = W - padL - padR;
+  const plotH = H - padT - padB;
+  const stepX = plotW / (values.length - 1);
+
+  const points = values.map((v, i) => ({
+    x: padL + i * stepX,
+    y: padT + plotH - (v / maxVal) * plotH,
+    v,
+  }));
+
+  const linePath = points
+    .map((p, i) => {
+      if (i === 0) return `M ${p.x} ${p.y}`;
+      const prev = points[i - 1];
+      const cx = (prev.x + p.x) / 2;
+      return `C ${cx} ${prev.y}, ${cx} ${p.y}, ${p.x} ${p.y}`;
+    })
+    .join(" ");
+
+  return (
+    <svg
+      viewBox={`0 0 ${W} ${H}`}
+      role="img"
+      aria-label="Illustrative 7-day bookings trend"
+      className="h-[176px] w-full"
+    >
+      {/* Horizontal gridlines & Y ticks */}
+      {[0, 1, 2, 3, 4].map((tick) => {
+        const y = padT + plotH - (tick / 4) * plotH;
+        return (
+          <g key={tick}>
+            <line
+              x1={padL}
+              y1={y}
+              x2={W - padR}
+              y2={y}
+              stroke="var(--border)"
+              strokeWidth="1"
+            />
+            <text
+              x={padL - 8}
+              y={y + 4}
+              textAnchor="end"
+              fontSize="10"
+              fill="var(--muted-foreground)"
+            >
+              {tick}
+            </text>
+          </g>
+        );
+      })}
+
+      {/* Subtle vertical bars behind curve */}
+      {points.map((p, i) =>
+        p.v > 0 ? (
+          <rect
+            key={`bar-${i}`}
+            x={p.x - 16}
+            y={p.y}
+            width={32}
+            height={Math.max(0, padT + plotH - p.y)}
+            rx={4}
+            fill="var(--primary-soft)"
+          />
+        ) : null,
+      )}
+
+      {/* Smooth curve */}
+      <path
+        d={linePath}
+        fill="none"
+        stroke="var(--primary)"
+        strokeWidth="2"
+      />
+
+      {/* Data points & X labels */}
+      {points.map((p, i) => (
+        <g key={`pt-${i}`}>
+          <circle
+            cx={p.x}
+            cy={p.y}
+            r={3.5}
+            fill="var(--card)"
+            stroke="var(--primary)"
+            strokeWidth="2"
+          />
+          <text
+            x={p.x}
+            y={H - 6}
+            textAnchor="middle"
+            fontSize="11"
+            fill="var(--muted-foreground)"
+          >
+            {WEEK_LABELS[i]}
+          </text>
+        </g>
+      ))}
+    </svg>
+  );
 }
 
 export function OverviewPage({
@@ -63,6 +191,8 @@ export function OverviewPage({
   onOpenBookings: (bookingId?: string) => void;
   onOpenReports: (reportId?: string) => void;
 }) {
+  const [bookingSearch, setBookingSearch] = useState("");
+
   const submittedListings = listings.filter((listing) => listing.status !== "DRAFT");
   const pendingListings = submittedListings
     .filter((listing) => listing.status === "PENDING")
@@ -75,116 +205,246 @@ export function OverviewPage({
   ).length;
   const openReports = reports.filter((report) => report.status === "OPEN");
 
-  // Order KPIs by urgency: Pending review, Open reports, Bookings, Approved bays
-  const metrics = [
-    {
-      label: "Pending review",
-      value: pendingListings.length,
-      icon: ClipboardCheck,
-      urgent: pendingListings.length > 0,
-      onClick: () => onOpenQueue("PENDING"),
-    },
-    {
-      label: "Open reports",
-      value: openReports.length,
-      icon: Flag,
-      urgent: openReports.length > 0,
-      onClick: () => onOpenReports(),
-    },
-    {
-      label: "Bookings",
-      value: bookings.length,
-      icon: CalendarDays,
-      urgent: false,
-      onClick: () => onOpenBookings(),
-    },
-    {
-      label: "Approved bays",
-      value: approvedCount,
-      icon: BadgeCheck,
-      urgent: false,
-      onClick: () => onOpenQueue("APPROVED"),
-    },
-  ];
-
   // Today: active vs upcoming bookings from existing status values
   const activeBookings = bookings.filter(
     (b) => b.status === "CHECKED_IN" || b.status === "OVERTIME",
   );
   const upcomingBookings = bookings.filter((b) => b.status === "CONFIRMED");
 
-  // Listings by locality bar chart data (computed from real listings)
-  const localityCounts = new Map<string, number>();
-  for (const listing of submittedListings) {
-    const loc = (listing.locality ?? "Unspecified").trim() || "Unspecified";
-    localityCounts.set(loc, (localityCounts.get(loc) ?? 0) + 1);
-  }
-  const localityBars = Array.from(localityCounts.entries())
-    .map(([locality, count]) => ({ locality, count }))
-    .sort((a, b) => b.count - a.count)
-    .slice(0, 6);
+  // Top 5 localities + "Other localities" so total always matches submittedListings.length
+  const localityBars = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const listing of submittedListings) {
+      const loc = (listing.locality ?? "Unspecified").trim() || "Unspecified";
+      counts.set(loc, (counts.get(loc) ?? 0) + 1);
+    }
+    const sorted = Array.from(counts.entries())
+      .map(([locality, count]) => ({ locality, count }))
+      .sort((a, b) => b.count - a.count);
+
+    if (sorted.length <= 6) return sorted;
+
+    const topFive = sorted.slice(0, 5);
+    const otherCount = sorted
+      .slice(5)
+      .reduce((sum, item) => sum + item.count, 0);
+    return [...topFive, { locality: "Other localities", count: otherCount }];
+  }, [submittedListings]);
+
   const maxLocalityCount = Math.max(
     1,
     ...localityBars.map((item) => item.count),
   );
 
-  // Recent bookings (compact table)
-  const recentBookings = bookings.slice(0, 6);
+  // Recent bookings filtered by inline search
+  const recentBookings = useMemo(() => {
+    const q = bookingSearch.trim().toLowerCase();
+    const list = q
+      ? bookings.filter(
+          (b) =>
+            formatShortRef(b.id).toLowerCase().includes(q) ||
+            b.listing.toLowerCase().includes(q) ||
+            formatVehicleType(b.vehicle).toLowerCase().includes(q),
+        )
+      : bookings;
+    return list.slice(0, 6);
+  }, [bookings, bookingSearch]);
+
+  const todayLabel = useMemo(() => getTodayLabel(), []);
 
   return (
     <div className="flex w-full flex-col gap-5">
-      <PageHeader title="Overview" />
-      {error && <ErrorState message={error} onRetry={onRetry} />}
-
-      {/* 4 compact clickable KPI cards ordered by urgency */}
-      <section
-        aria-label="Key counts"
-        className="grid grid-cols-2 gap-3 lg:grid-cols-4"
-      >
-        {metrics.map((metric) => {
-          const Icon = metric.icon;
-          const isZero = !loading && metric.value === 0;
-          return (
-            <button
-              key={metric.label}
-              type="button"
-              onClick={metric.onClick}
-              className={`group flex min-h-[84px] items-start justify-between gap-3 rounded-[12px] border border-border bg-card p-4 text-left transition-colors hover:bg-accent ${
-                metric.urgent ? "border-l-[3px] border-l-signal" : ""
-              }`}
-            >
-              <span>
-                <span className="block text-[13px] font-medium text-muted-foreground">
-                  {metric.label}
-                </span>
-                <span
-                  className={`mt-1 block font-heading text-[28px] font-bold leading-8 tabular-nums ${
-                    isZero ? "text-muted-foreground" : "text-foreground"
-                  }`}
-                >
-                  {loading ? (
-                    "—"
-                  ) : (
-                    <CountUp value={metric.value} sessionKey={`kpi-${metric.label}`} />
-                  )}
-                </span>
-              </span>
-              <Icon
-                className="mt-0.5 h-[18px] w-[18px] shrink-0 text-muted-foreground group-hover:text-primary"
+      <PageHeader
+        title="Overview"
+        toolbar={
+          <>
+            <span className="inline-flex h-9 items-center gap-2 rounded-[8px] border border-border bg-card px-3 text-[13px] font-medium text-foreground">
+              <CalendarDays
+                className="h-4 w-4 text-muted-foreground"
                 strokeWidth={1.75}
                 aria-hidden="true"
               />
+              Today: {todayLabel}
+            </span>
+            <button
+              type="button"
+              onClick={() => onOpenQueue("PENDING")}
+              className="inline-flex h-9 items-center gap-1.5 rounded-[8px] border border-border bg-card px-3 text-[13px] font-medium text-foreground transition-colors hover:bg-accent"
+            >
+              Review queue
+              <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} />
             </button>
-          );
-        })}
+          </>
+        }
+      />
+
+      {error && <ErrorState message={error} onRetry={onRetry} />}
+
+      {/* 4 KPI cards with icon badge and status pill */}
+      <section
+        aria-label="Key counts"
+        className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4"
+      >
+        {/* Pending review */}
+        <button
+          type="button"
+          onClick={() => onOpenQueue("PENDING")}
+          className={`group flex flex-col justify-between gap-3 rounded-[12px] border border-border bg-card p-4 text-left transition-colors hover:bg-accent/60 ${
+            pendingListings.length > 0 ? "border-l-[3px] border-l-signal" : ""
+          }`}
+        >
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <span className="block text-[13px] font-medium text-muted-foreground">
+                Pending review
+              </span>
+              <span
+                className={`mt-1 block font-heading text-[28px] font-bold leading-8 tabular-nums ${
+                  !loading && pendingListings.length === 0
+                    ? "text-muted-foreground"
+                    : "text-foreground"
+                }`}
+              >
+                {loading ? "—" : <CountUp value={pendingListings.length} sessionKey="kpi-pending" />}
+              </span>
+            </div>
+            <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] bg-muted text-muted-foreground">
+              <ClipboardCheck className="h-[18px] w-[18px]" strokeWidth={1.75} />
+            </span>
+          </div>
+          <span
+            className={`inline-flex w-fit items-center gap-1 rounded-full px-2 py-0.5 text-[12px] font-medium ${
+              pendingListings.length > 0
+                ? "bg-warning-bg text-warning"
+                : "bg-neutral-bg text-neutral"
+            }`}
+          >
+            {pendingListings.length > 0 ? (
+              <AlertTriangle className="h-3.5 w-3.5" strokeWidth={1.75} />
+            ) : (
+              <CheckCircle2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+            )}
+            {pendingListings.length > 0 ? "Needs review" : "All caught up"}
+          </span>
+        </button>
+
+        {/* Open reports */}
+        <button
+          type="button"
+          onClick={() => onOpenReports()}
+          className={`group flex flex-col justify-between gap-3 rounded-[12px] border border-border bg-card p-4 text-left transition-colors hover:bg-accent/60 ${
+            openReports.length > 0 ? "border-l-[3px] border-l-signal" : ""
+          }`}
+        >
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <span className="block text-[13px] font-medium text-muted-foreground">
+                Open reports
+              </span>
+              <span
+                className={`mt-1 block font-heading text-[28px] font-bold leading-8 tabular-nums ${
+                  !loading && openReports.length === 0
+                    ? "text-muted-foreground"
+                    : "text-foreground"
+                }`}
+              >
+                {loading ? "—" : <CountUp value={openReports.length} sessionKey="kpi-reports" />}
+              </span>
+            </div>
+            <span
+              className={`inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] ${
+                openReports.length > 0
+                  ? "bg-warning-bg text-warning"
+                  : "bg-muted text-muted-foreground"
+              }`}
+            >
+              <Flag className="h-[18px] w-[18px]" strokeWidth={1.75} />
+            </span>
+          </div>
+          <span
+            className={`inline-flex w-fit items-center gap-1 rounded-full px-2 py-0.5 text-[12px] font-medium ${
+              openReports.length > 0
+                ? "bg-warning-bg text-warning"
+                : "bg-neutral-bg text-neutral"
+            }`}
+          >
+            {openReports.length > 0 ? (
+              <AlertTriangle className="h-3.5 w-3.5" strokeWidth={1.75} />
+            ) : (
+              <CheckCircle2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+            )}
+            {openReports.length > 0 ? "Requires action" : "All clear"}
+          </span>
+        </button>
+
+        {/* Bookings */}
+        <button
+          type="button"
+          onClick={() => onOpenBookings()}
+          className="group flex flex-col justify-between gap-3 rounded-[12px] border border-border bg-card p-4 text-left transition-colors hover:bg-accent/60"
+        >
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <span className="block text-[13px] font-medium text-muted-foreground">
+                Bookings
+              </span>
+              <span
+                className={`mt-1 block font-heading text-[28px] font-bold leading-8 tabular-nums ${
+                  !loading && bookings.length === 0
+                    ? "text-muted-foreground"
+                    : "text-foreground"
+                }`}
+              >
+                {loading ? "—" : <CountUp value={bookings.length} sessionKey="kpi-bookings" />}
+              </span>
+            </div>
+            <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] bg-primary-soft text-primary">
+              <CalendarDays className="h-[18px] w-[18px]" strokeWidth={1.75} />
+            </span>
+          </div>
+          <span className="inline-flex w-fit items-center gap-1 rounded-full bg-neutral-bg px-2 py-0.5 text-[12px] font-medium text-neutral">
+            Demo dataset
+          </span>
+        </button>
+
+        {/* Approved bays */}
+        <button
+          type="button"
+          onClick={() => onOpenQueue("APPROVED")}
+          className="group flex flex-col justify-between gap-3 rounded-[12px] border border-border bg-card p-4 text-left transition-colors hover:bg-accent/60"
+        >
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <span className="block text-[13px] font-medium text-muted-foreground">
+                Approved bays
+              </span>
+              <span
+                className={`mt-1 block font-heading text-[28px] font-bold leading-8 tabular-nums ${
+                  !loading && approvedCount === 0
+                    ? "text-muted-foreground"
+                    : "text-foreground"
+                }`}
+              >
+                {loading ? "—" : <CountUp value={approvedCount} sessionKey="kpi-approved" />}
+              </span>
+            </div>
+            <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] bg-success-bg text-success">
+              <MapPin className="h-[18px] w-[18px]" strokeWidth={1.75} />
+            </span>
+          </div>
+          <span className="inline-flex w-fit items-center gap-1 rounded-full bg-success-bg px-2 py-0.5 text-[12px] font-medium text-success">
+            <CircleCheck className="h-3.5 w-3.5" strokeWidth={1.75} />
+            Active spaces
+          </span>
+        </button>
       </section>
 
       {loading ? (
         <LoadingSkeleton rows={4} />
       ) : (
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-          {/* Needs attention (2/3) */}
-          <section className="overflow-hidden rounded-[12px] border border-border bg-card lg:col-span-8">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          {/* Needs attention */}
+          <section className="overflow-hidden rounded-[12px] border border-border bg-card">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
               <h2 className="text-[16px] font-semibold text-foreground">
                 Needs attention
@@ -220,206 +480,208 @@ export function OverviewPage({
                 />
               </div>
             ) : (
-              <div className="divide-y divide-border">
+              <div className="divide-y divide-border p-3 space-y-2">
                 {pendingListings.map((listing) => (
-                  <button
+                  <div
                     key={listing.id}
-                    type="button"
-                    onClick={() => onOpenQueue("PENDING", listing.id)}
-                    className="group flex min-h-[68px] w-full items-center justify-between gap-4 px-4 py-3 text-left transition-colors hover:bg-accent"
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-border bg-muted/40 p-3"
                   >
-                    <span className="flex min-w-0 items-center gap-3">
-                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[8px] border border-border bg-muted text-muted-foreground">
-                        <ImageIcon
-                          className="h-[18px] w-[18px]"
-                          strokeWidth={1.75}
-                          aria-hidden="true"
-                        />
+                    <div className="flex min-w-0 flex-1 items-start gap-3">
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] border border-border bg-card text-muted-foreground">
+                        <ImageIcon className="h-4 w-4" strokeWidth={1.75} />
                       </span>
-                      <span className="min-w-0">
-                        <span className="block truncate text-[14px] font-semibold text-foreground">
+                      <div className="min-w-0">
+                        <p className="truncate text-[14px] font-semibold text-foreground">
                           {listing.title ?? "Untitled listing"}
-                        </span>
-                        <span className="block truncate text-[12px] text-muted-foreground">
-                          {listing.locality ?? "Locality not set"}
-                        </span>
-                      </span>
-                    </span>
-                    <span className="flex shrink-0 items-center gap-3">
-                      <span className="hidden text-right sm:block">
-                        <span className="block text-[13px] font-semibold text-foreground tabular-nums">
-                          {listing.hourly_rate_paise === null
-                            ? "—"
-                            : `${formatMoney(listing.hourly_rate_paise)}/hr`}
-                        </span>
-                        <span className="block text-[12px] text-muted-foreground tabular-nums">
-                          Waiting {formatWaitDuration(listing.created_at)}
-                        </span>
-                      </span>
-                      <ChevronRight
-                        className="h-4 w-4 text-muted-foreground group-hover:text-primary"
-                        strokeWidth={1.75}
-                        aria-hidden="true"
-                      />
-                    </span>
-                  </button>
+                        </p>
+                        <p className="truncate text-[12px] text-muted-foreground tabular-nums">
+                          {listing.locality ?? "Locality not set"} · Waiting{" "}
+                          {formatWaitDuration(listing.created_at)}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => onOpenQueue("PENDING", listing.id)}
+                          className="mt-2 inline-flex h-8 items-center rounded-[8px] border border-border bg-card px-2.5 text-[12px] font-medium text-foreground hover:bg-accent"
+                        >
+                          Review listing
+                        </button>
+                      </div>
+                    </div>
+                    <StatusBadge status={listing.status} />
+                  </div>
                 ))}
 
                 {openReports.map((report) => (
-                  <button
+                  <div
                     key={report.id}
-                    type="button"
-                    onClick={() => onOpenReports(report.id)}
-                    className="group flex min-h-[68px] w-full items-center justify-between gap-4 px-4 py-3 text-left transition-colors hover:bg-accent"
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-border bg-warning-bg/50 p-3"
                   >
-                    <span className="flex min-w-0 items-center gap-3">
-                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[8px] bg-warning-bg text-warning">
-                        <Flag
-                          className="h-[18px] w-[18px]"
-                          strokeWidth={1.75}
-                          aria-hidden="true"
-                        />
+                    <div className="flex min-w-0 flex-1 items-start gap-3">
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] bg-warning-bg text-warning">
+                        <Flag className="h-4 w-4" strokeWidth={1.75} />
                       </span>
-                      <span className="min-w-0">
-                        <span className="block truncate text-[14px] font-semibold text-foreground">
+                      <div className="min-w-0">
+                        <p className="truncate text-[14px] font-semibold text-foreground">
                           {report.listing_title}
-                        </span>
-                        <span className="block truncate text-[12px] text-muted-foreground">
+                        </p>
+                        <p className="text-[12px] text-muted-foreground">
                           {report.reason}
-                        </span>
-                      </span>
-                    </span>
-                    <span className="flex shrink-0 items-center gap-3">
-                      <StatusBadge status={report.status} />
-                      <ChevronRight
-                        className="h-4 w-4 text-muted-foreground group-hover:text-primary"
-                        strokeWidth={1.75}
-                        aria-hidden="true"
-                      />
-                    </span>
-                  </button>
+                        </p>
+                        <div className="mt-2 flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => onOpenReports(report.id)}
+                            className="inline-flex h-8 items-center rounded-[8px] border border-border bg-card px-2.5 text-[12px] font-medium text-foreground hover:bg-accent"
+                          >
+                            View report
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                    <StatusBadge status={report.status} />
+                  </div>
                 ))}
               </div>
             )}
           </section>
 
-          {/* Today (1/3): active and upcoming */}
-          <section className="overflow-hidden rounded-[12px] border border-border bg-card lg:col-span-4">
-            <div className="border-b border-border px-4 py-3">
+          {/* Today */}
+          <section className="overflow-hidden rounded-[12px] border border-border bg-card">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
               <h2 className="text-[16px] font-semibold text-foreground">
                 Today
               </h2>
+              <span className="text-[12px] text-muted-foreground tabular-nums">
+                Active now: <strong className="text-foreground">{activeBookings.length}</strong>{" "}
+                <span className="mx-1">|</span>
+                Upcoming: <strong className="text-foreground">{upcomingBookings.length}</strong>
+              </span>
             </div>
-            <div className="grid grid-cols-2 divide-x divide-border border-b border-border">
-              <div className="p-4">
-                <p className="text-[12px] text-muted-foreground">Active now</p>
-                <p
-                  className={`mt-1 font-heading text-[24px] font-bold tabular-nums ${
-                    activeBookings.length === 0
-                      ? "text-muted-foreground"
-                      : "text-foreground"
-                  }`}
-                >
-                  {activeBookings.length}
-                </p>
-              </div>
-              <div className="p-4">
-                <p className="text-[12px] text-muted-foreground">Upcoming</p>
-                <p
-                  className={`mt-1 font-heading text-[24px] font-bold tabular-nums ${
-                    upcomingBookings.length === 0
-                      ? "text-muted-foreground"
-                      : "text-foreground"
-                  }`}
-                >
-                  {upcomingBookings.length}
-                </p>
-              </div>
-            </div>
-            <div className="p-4">
+
+            <div className="p-3">
               {activeBookings.length === 0 && upcomingBookings.length === 0 ? (
-                <p className="text-[13px] text-muted-foreground">
+                <p className="px-2 py-8 text-center text-[13px] text-muted-foreground">
                   No active or upcoming bookings.
                 </p>
               ) : (
-                <ul className="space-y-2">
+                <div className="space-y-2.5">
                   {[...activeBookings, ...upcomingBookings]
-                    .slice(0, 4)
+                    .slice(0, 3)
                     .map((booking) => (
-                      <li key={booking.id}>
-                        <button
-                          type="button"
-                          onClick={() => onOpenBookings(booking.id)}
-                          className="flex w-full items-center justify-between gap-2 rounded-[8px] px-2 py-1.5 text-left text-[13px] hover:bg-accent"
-                        >
-                          <span className="truncate font-medium text-foreground">
+                      <button
+                        key={booking.id}
+                        type="button"
+                        onClick={() => onOpenBookings(booking.id)}
+                        className="flex w-full items-center justify-between gap-4 rounded-[10px] border border-border bg-background/60 p-3.5 text-left transition-colors hover:bg-accent"
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate text-[14px] font-semibold text-foreground">
                             {booking.listing}
-                          </span>
+                          </p>
+                          <p className="mt-0.5 text-[12px] text-muted-foreground">
+                            {booking.status === "CONFIRMED"
+                              ? "Upcoming"
+                              : "Active now"}
+                          </p>
+                          <p className="mt-2 inline-flex items-center gap-1.5 text-[12px] font-medium text-muted-foreground">
+                            <Car className="h-3.5 w-3.5" strokeWidth={1.75} />
+                            {formatVehicleType(booking.vehicle)}
+                          </p>
+                        </div>
+
+                        <div className="flex shrink-0 flex-col items-end gap-1.5 text-right">
                           <StatusBadge status={booking.status} />
-                        </button>
-                      </li>
+                          <span className="font-mono text-[12px] text-muted-foreground tabular-nums">
+                            {formatShortRef(booking.id)}
+                          </span>
+                          <span className="text-[13px] font-semibold text-foreground tabular-nums">
+                            {formatMoney(booking.amount_paise)}
+                          </span>
+                        </div>
+                      </button>
                     ))}
-                </ul>
+                </div>
               )}
             </div>
           </section>
 
-          {/* Bookings, last 7 days (bar) */}
-          <section className="overflow-hidden rounded-[12px] border border-border bg-card lg:col-span-6">
-            <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
-              <h2 className="text-[16px] font-semibold text-foreground">
-                Bookings, last 7 days
-              </h2>
-              <span className="text-[12px] font-medium text-muted-foreground tabular-nums">
-                {bookings.length} total
+          {/* Bookings trend (last 7 days) */}
+          <section className="flex flex-col overflow-hidden rounded-[12px] border border-border bg-card">
+            <div className="flex flex-wrap items-start justify-between gap-2 border-b border-border px-4 py-3">
+              <div>
+                <h2 className="text-[16px] font-semibold text-foreground">
+                  Bookings trend (last 7 days)
+                </h2>
+                <p className="text-[12px] text-muted-foreground tabular-nums">
+                  {bookings.length} total{" "}
+                  {bookings.length === 1 ? "booking" : "bookings"}
+                </p>
+              </div>
+              <span className="rounded-full bg-neutral-bg px-2.5 py-0.5 text-[12px] font-medium text-neutral">
+                Demo data
               </span>
             </div>
-            <div className="flex min-h-[168px] flex-col items-center justify-center p-4 text-center">
-              <p className="text-[13px] text-muted-foreground">
-                Daily booking timestamps are not returned by the current demo
-                dataset.
-              </p>
-              <button
-                type="button"
-                onClick={() => onOpenBookings()}
-                className="mt-3 inline-flex h-9 items-center gap-1 rounded-[8px] border border-border bg-card px-3 text-[13px] font-medium text-primary hover:bg-accent"
-              >
-                Open bookings
-                <ArrowUpRight className="h-4 w-4" strokeWidth={1.75} />
-              </button>
+
+            <div className="flex flex-1 flex-col justify-between p-4">
+              <BookingsTrendChart total={bookings.length} />
+              <div className="mt-2 flex items-center justify-between gap-2">
+                <span className="text-[12px] text-muted-foreground">
+                  Illustrative distribution (no daily timestamps in demo data)
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onOpenBookings()}
+                  className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[8px] border border-border bg-card px-3 text-[12px] font-medium text-foreground transition-colors hover:bg-accent"
+                >
+                  View all bookings
+                  <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} />
+                </button>
+              </div>
             </div>
           </section>
 
-          {/* Listings by locality (bar) */}
-          <section className="overflow-hidden rounded-[12px] border border-border bg-card lg:col-span-6">
-            <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
-              <h2 className="text-[16px] font-semibold text-foreground">
-                Listings by locality
-              </h2>
-              <span className="text-[12px] font-medium text-muted-foreground tabular-nums">
-                {submittedListings.length} submitted
-              </span>
+          {/* Listings by locality (top 5 + Other localities so total matches exactly) */}
+          <section className="overflow-hidden rounded-[12px] border border-border bg-card">
+            <div className="flex flex-wrap items-start justify-between gap-2 border-b border-border px-4 py-3">
+              <div>
+                <h2 className="text-[16px] font-semibold text-foreground">
+                  Listings by locality
+                </h2>
+                <p className="text-[12px] text-muted-foreground tabular-nums">
+                  {submittedListings.length} submitted{" "}
+                  {submittedListings.length === 1 ? "space" : "spaces"}
+                </p>
+              </div>
             </div>
+
             <div className="p-4">
               {localityBars.length === 0 ? (
                 <p className="py-10 text-center text-[13px] text-muted-foreground">
                   No submitted listings yet.
                 </p>
               ) : (
-                <div className="space-y-3" role="list" aria-label="Listings by locality">
+                <div
+                  className="space-y-3"
+                  role="list"
+                  aria-label="Listings by locality"
+                >
                   {localityBars.map((item) => {
                     const widthPct = Math.max(
                       6,
                       Math.round((item.count / maxLocalityCount) * 100),
                     );
                     return (
-                      <div key={item.locality} role="listitem" className="space-y-1">
+                      <div key={item.locality} role="listitem" className="space-y-1.5">
                         <div className="flex items-center justify-between gap-2 text-[13px]">
-                          <span className="truncate font-medium text-foreground">
-                            {item.locality}
+                          <span className="flex min-w-0 items-center gap-1.5 font-medium text-foreground">
+                            <MapPin
+                              className="h-3.5 w-3.5 shrink-0 text-muted-foreground"
+                              strokeWidth={1.75}
+                            />
+                            <span className="truncate">{item.locality}</span>
                           </span>
                           <span className="shrink-0 font-semibold text-foreground tabular-nums">
-                            {item.count}
+                            {item.count} {item.count === 1 ? "bay" : "bays"}
                           </span>
                         </div>
                         <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
@@ -437,36 +699,57 @@ export function OverviewPage({
           </section>
 
           {/* Recent bookings table */}
-          <section className="overflow-hidden rounded-[12px] border border-border bg-card lg:col-span-12">
-            <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
+          <section className="overflow-hidden rounded-[12px] border border-border bg-card lg:col-span-2">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3">
               <h2 className="text-[16px] font-semibold text-foreground">
                 Recent bookings
               </h2>
-              <button
-                type="button"
-                onClick={() => onOpenBookings()}
-                className="inline-flex h-8 items-center gap-1 rounded-[8px] px-2.5 text-[13px] font-medium text-primary hover:bg-accent"
-              >
-                All bookings
-                <ArrowUpRight className="h-4 w-4" strokeWidth={1.75} />
-              </button>
+              <div className="flex items-center gap-2">
+                <div className="relative w-44 sm:w-56">
+                  <Search
+                    className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
+                    strokeWidth={1.75}
+                    aria-hidden="true"
+                  />
+                  <input
+                    type="search"
+                    value={bookingSearch}
+                    onChange={(e) => setBookingSearch(e.target.value)}
+                    placeholder="Search"
+                    aria-label="Search recent bookings"
+                    className="h-8 w-full rounded-[8px] border border-input bg-background pr-2.5 pl-8 text-[12px] text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onOpenBookings()}
+                  className="inline-flex h-8 shrink-0 items-center gap-1 rounded-[8px] border border-border bg-card px-3 text-[12px] font-medium text-foreground hover:bg-accent"
+                >
+                  All bookings
+                  <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} />
+                </button>
+              </div>
             </div>
 
             {recentBookings.length === 0 ? (
               <div className="p-4">
                 <EmptyState
                   variant="bookings"
-                  title="No bookings yet. Reservations will appear here."
+                  title={
+                    bookingSearch.trim()
+                      ? "No bookings match this search."
+                      : "No bookings yet. Reservations will appear here."
+                  }
                 />
               </div>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full border-collapse text-left text-[13px]">
+                <table className="w-full min-w-[600px] border-collapse text-left text-[13px]">
                   <thead className="border-b border-border bg-muted/40 text-muted-foreground">
                     <tr>
-                      <th className="px-4 py-2.5 font-medium">Ref</th>
-                      <th className="px-4 py-2.5 font-medium">Space</th>
-                      <th className="px-4 py-2.5 font-medium">Vehicle</th>
+                      <th className="px-4 py-2.5 font-medium">Reference ID</th>
+                      <th className="px-4 py-2.5 font-medium">Space / location</th>
+                      <th className="px-4 py-2.5 font-medium">Vehicle type</th>
                       <th className="px-4 py-2.5 text-right font-medium">Amount</th>
                       <th className="px-4 py-2.5 font-medium">Status</th>
                     </tr>
@@ -485,19 +768,22 @@ export function OverviewPage({
                         }}
                         className="cursor-pointer transition-colors hover:bg-accent"
                       >
-                        <td className="px-4 py-2.5 font-mono text-[12px] text-foreground tabular-nums">
+                        <td className="px-4 py-3 font-mono text-[12px] font-medium text-foreground tabular-nums">
                           {formatShortRef(booking.id)}
                         </td>
-                        <td className="max-w-[260px] truncate px-4 py-2.5 font-medium text-foreground">
+                        <td className="max-w-[300px] truncate px-4 py-3 font-medium text-foreground">
                           {booking.listing}
                         </td>
-                        <td className="px-4 py-2.5 text-muted-foreground">
-                          {formatVehicleType(booking.vehicle)}
+                        <td className="px-4 py-3 text-muted-foreground">
+                          <span className="inline-flex items-center gap-1.5">
+                            <Car className="h-3.5 w-3.5" strokeWidth={1.75} />
+                            {formatVehicleType(booking.vehicle)}
+                          </span>
                         </td>
-                        <td className="px-4 py-2.5 text-right font-semibold text-foreground tabular-nums">
+                        <td className="px-4 py-3 text-right font-semibold text-foreground tabular-nums">
                           {formatMoney(booking.amount_paise)}
                         </td>
-                        <td className="px-4 py-2.5">
+                        <td className="px-4 py-3">
                           <StatusBadge status={booking.status} />
                         </td>
                       </tr>
