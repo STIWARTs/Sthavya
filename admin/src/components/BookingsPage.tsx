@@ -55,26 +55,15 @@ export function BookingsPage({
   }
 
   return (
-    <div className="ops-page bookings-page mx-auto flex w-full max-w-[1440px] flex-col gap-6">
-      <header className="ops-page-header flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <p className="mb-1 text-[12px] font-semibold text-route">
-            Reservation ledger
-          </p>
-          <h1 className="font-heading text-2xl font-bold leading-8 text-ink-900">
-            Bookings
-          </h1>
-          <p className="mt-1 text-sm text-ink-700">
-            Read-only view of reservations.
-          </p>
-        </div>
+    <div className="ops-page bookings-page flex w-full flex-col gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <GlobalSearchInput
           value={query}
           onChange={setQuery}
           placeholder="Search by reference, space, or vehicle"
           ariaLabel="Search bookings"
         />
-      </header>
+      </div>
 
       {filtered.length === 0 ? (
         <EmptyState

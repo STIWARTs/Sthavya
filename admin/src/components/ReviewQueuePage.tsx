@@ -566,19 +566,41 @@ export function ReviewQueuePage({
   }
 
   return (
-    <div className="ops-page queue-page mx-auto flex w-full max-w-[1440px] flex-col gap-6">
-      <header className="ops-page-header flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <p className="mb-1 text-[12px] font-semibold text-route">
-            Listing review
-          </p>
-          <h1 className="font-heading text-2xl font-bold leading-8 text-ink-900">
-            Review queue
-          </h1>
-          <p className="mt-1 text-sm text-ink-700">
-            Approval verifies completeness only and does not establish property
-            title.
-          </p>
+    <div className="ops-page queue-page flex w-full flex-col gap-4 p-4 sm:p-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div
+          role="tablist"
+          aria-label="Filter submissions by status"
+          className="ops-tabs flex flex-wrap items-center gap-6 border-b border-line"
+        >
+          {statusTabs.map((tab) => {
+            const isSelected = statusFilter === tab.value;
+            return (
+              <button
+                key={tab.value}
+                type="button"
+                role="tab"
+                aria-selected={isSelected}
+                onClick={() => setStatusFilter(tab.value)}
+                className={`relative inline-flex h-10 items-center gap-2 font-heading text-[14px] font-semibold transition ${
+                  isSelected
+                    ? "text-ink-900"
+                    : "text-ink-500 hover:text-ink-900"
+                }`}
+              >
+                <span>{tab.label}</span>
+                <span className="font-sans text-xs font-medium text-ink-500 tabular-nums">
+                  {tabCounts[tab.value]}
+                </span>
+                {isSelected && (
+                  <span
+                    aria-hidden="true"
+                    className="bay-line absolute bottom-0 left-1/2 -translate-x-1/2"
+                  />
+                )}
+              </button>
+            );
+          })}
         </div>
         <GlobalSearchInput
           value={onExternalQueryChange ? externalQuery : localQuery}
@@ -590,42 +612,6 @@ export function ReviewQueuePage({
           placeholder="Search listings, localities, or owners"
           ariaLabel="Search review queue"
         />
-      </header>
-
-      {/* Underline tabs with BayLine active indicator */}
-      <div
-        role="tablist"
-        aria-label="Filter submissions by status"
-        className="ops-tabs flex flex-wrap items-center gap-6 border-b border-line"
-      >
-        {statusTabs.map((tab) => {
-          const isSelected = statusFilter === tab.value;
-          return (
-            <button
-              key={tab.value}
-              type="button"
-              role="tab"
-              aria-selected={isSelected}
-              onClick={() => setStatusFilter(tab.value)}
-              className={`relative inline-flex h-11 items-center gap-2 font-heading text-[16px] font-semibold transition ${
-                isSelected
-                  ? "text-ink-900"
-                  : "text-ink-500 hover:text-ink-900"
-              }`}
-            >
-              <span>{tab.label}</span>
-              <span className="font-sans text-xs font-medium text-ink-500 tabular-nums">
-                {tabCounts[tab.value]}
-              </span>
-              {isSelected && (
-                <span
-                  aria-hidden="true"
-                  className="bay-line absolute bottom-0 left-1/2 -translate-x-1/2"
-                />
-              )}
-            </button>
-          );
-        })}
       </div>
 
       {error && <ErrorState message={error} onRetry={refresh} />}
