@@ -50,11 +50,53 @@ export const CAR_SLOTS: ReadonlyArray<CarSlotSpec> = [
     spawnY: 660,
     spawnAngle: -Math.PI / 2,
   },
+  {
+    slot: 5,
+    name: "Orange",
+    color: "#FF8C42",
+    spawnX: 320,
+    spawnY: 640,
+    spawnAngle: -Math.PI / 2,
+  },
+  {
+    slot: 6,
+    name: "Purple",
+    color: "#A855F7",
+    spawnX: 880,
+    spawnY: 640,
+    spawnAngle: -Math.PI / 2,
+  },
+  {
+    slot: 7,
+    name: "Lime",
+    color: "#84CC16",
+    spawnX: 160,
+    spawnY: 560,
+    spawnAngle: -Math.PI / 2,
+  },
+  {
+    slot: 8,
+    name: "Pink",
+    color: "#F472B6",
+    spawnX: 1040,
+    spawnY: 560,
+    spawnAngle: -Math.PI / 2,
+  },
+  {
+    slot: 9,
+    name: "Cyan",
+    color: "#22D3EE",
+    spawnX: 500,
+    spawnY: 640,
+    spawnAngle: -Math.PI / 2,
+  },
 ];
 
 export const MAX_LOT_PLAYERS = CAR_SLOTS.length;
 export const CAR_HALF_LENGTH = 42;
 export const CAR_HALF_WIDTH = 25;
+export const GATE_BROKEN_DURATION_MS = 60_000;
+const GATE_BREAK_MAX_SKEW_MS = 10_000;
 const CHANNEL_NAME = "sthavya-login-lot";
 const BC_HEARTBEAT_MS = 2500;
 const BC_STALE_MS = 7000;
@@ -136,6 +178,7 @@ export interface CarPosePayload {
   vx: number;
   vy: number;
   drifting?: boolean;
+  boosting?: boolean;
   exiting?: boolean;
 }
 
@@ -157,6 +200,13 @@ export interface BumpPayload {
   ivy: number;
 }
 
+export interface GateBreakPayload {
+  id: string;
+  slot: number;
+  brokenAt: number;
+  brokenUntil: number;
+}
+
 export interface LoginLobbyCallbacks {
   onSlotChange: (slot: number | null, isFull: boolean) => void;
   onMembersChange: (members: LobbyMember[]) => void;
@@ -164,6 +214,7 @@ export interface LoginLobbyCallbacks {
   onRemoteHorn: (horn: HornPayload) => void;
   onRemoteCelebrate: (event: CelebratePayload) => void;
   onRemoteBump?: (bump: BumpPayload) => void;
+  onRemoteGateBreak?: (event: GateBreakPayload) => void;
   onRemoteLeave: (id: string) => void;
 }
 
@@ -173,6 +224,7 @@ export interface LoginLobby {
   publishHorn: (slot: number) => void;
   publishCelebrate: (slot: number) => void;
   publishBump?: (slot: number, targetId: string, ivx: number, ivy: number) => void;
+  publishGateBreak?: (slot: number, brokenUntil: number) => void;
   destroy: () => void;
 }
 
@@ -281,7 +333,39 @@ function sanitizePose(raw: unknown): CarPosePayload | null {
     vx: r.vx,
     vy: r.vy,
     drifting: Boolean(r.drifting),
+    boosting: Boolean(r.boosting),
     exiting: Boolean(r.exiting),
+  };
+}
+
+export function sanitizeGateBreak(
+  raw: unknown,
+  now = Date.now(),
+): GateBreakPayload | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+  if (
+    typeof r.id !== "string" ||
+    !r.id ||
+    !isValidSlotNumber(r.slot) ||
+    typeof r.brokenAt !== "number" ||
+    typeof r.brokenUntil !== "number" ||
+    !Number.isFinite(r.brokenAt) ||
+    !Number.isFinite(r.brokenUntil)
+  ) {
+    return null;
+  }
+  if (r.brokenUntil <= r.brokenAt || r.brokenUntil <= now) {
+    return null;
+  }
+  const maxUntil = now + GATE_BROKEN_DURATION_MS + GATE_BREAK_MAX_SKEW_MS;
+  const brokenUntil = Math.min(r.brokenUntil, maxUntil);
+  const brokenAt = Math.min(r.brokenAt, brokenUntil - 1);
+  return {
+    id: r.id,
+    slot: r.slot,
+    brokenAt,
+    brokenUntil,
   };
 }
 
@@ -403,6 +487,13 @@ function createSupabaseLobby(
         callbacks.onRemoteBump?.(bump);
       }
     })
+    .on("broadcast", { event: "gateBreak" }, ({ payload }) => {
+      if (destroyed) return;
+      const gateBreak = sanitizeGateBreak(payload);
+      if (gateBreak && gateBreak.id !== id) {
+        callbacks.onRemoteGateBreak?.(gateBreak);
+      }
+    })
     .subscribe((status) => {
       if (destroyed) return;
       if (status === "SUBSCRIBED") {
@@ -433,6 +524,7 @@ function createSupabaseLobby(
         vx: Math.round(pose.vx * 10) / 10,
         vy: Math.round(pose.vy * 10) / 10,
         drifting: Boolean(pose.drifting),
+        boosting: Boolean(pose.boosting),
         exiting: Boolean(pose.exiting),
       };
       void channel
@@ -470,6 +562,26 @@ function createSupabaseLobby(
       };
       void channel
         .send({ type: "broadcast", event: "bump", payload: safe })
+        .catch(() => {});
+    },
+    publishGateBreak(slot, brokenUntil) {
+      if (
+        destroyed ||
+        !subscribed ||
+        !isValidSlotNumber(slot) ||
+        !Number.isFinite(brokenUntil)
+      ) {
+        return;
+      }
+      const now = Date.now();
+      if (brokenUntil <= now) return;
+      const safe = sanitizeGateBreak(
+        { id, slot, brokenAt: now, brokenUntil },
+        now,
+      );
+      if (!safe) return;
+      void channel
+        .send({ type: "broadcast", event: "gateBreak", payload: safe })
         .catch(() => {});
     },
     destroy() {
@@ -580,6 +692,14 @@ function createBroadcastChannelLobby(
       if (bump && bump.targetId === id) {
         callbacks.onRemoteBump?.(bump);
       }
+      return;
+    }
+
+    if (data.type === "gateBreak") {
+      const gateBreak = sanitizeGateBreak(data);
+      if (gateBreak) {
+        callbacks.onRemoteGateBreak?.(gateBreak);
+      }
     }
   };
 
@@ -610,6 +730,7 @@ function createBroadcastChannelLobby(
         vx: Math.round(pose.vx * 10) / 10,
         vy: Math.round(pose.vy * 10) / 10,
         drifting: Boolean(pose.drifting),
+        boosting: Boolean(pose.boosting),
         exiting: Boolean(pose.exiting),
       };
       bc.postMessage({ type: "pose", ...safe });
@@ -634,6 +755,19 @@ function createBroadcastChannelLobby(
         ivy: clampImpulse(ivy),
       };
       bc.postMessage({ type: "bump", ...safe });
+    },
+    publishGateBreak(slot, brokenUntil) {
+      if (destroyed || !isValidSlotNumber(slot) || !Number.isFinite(brokenUntil)) {
+        return;
+      }
+      const now = Date.now();
+      if (brokenUntil <= now) return;
+      const safe = sanitizeGateBreak(
+        { id, slot, brokenAt: now, brokenUntil },
+        now,
+      );
+      if (!safe) return;
+      bc.postMessage({ type: "gateBreak", ...safe });
     },
     destroy() {
       if (destroyed) return;
