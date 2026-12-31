@@ -24,10 +24,13 @@ import { AdminLoginPage } from "./components/AdminLoginPage";
 import { BookingsPage } from "./components/BookingsPage";
 import { CommandPalette, type NavItem } from "./components/CommandPalette";
 import { Toast } from "./components/FeedbackStates";
+import { MapPage } from "./components/MapPage";
 import { MobileAppCard } from "./components/MobileAppCard";
 import { OverviewPage } from "./components/OverviewPage";
+import { OwnersPage } from "./components/OwnersPage";
 import { ReportsPage } from "./components/ReportsPage";
 import { ReviewQueuePage } from "./components/ReviewQueuePage";
+import { ActivityPage } from "./features/demo/ActivityPage";
 import {
   initialDemoBookings,
   initialDemoReports,
@@ -734,15 +737,24 @@ function AdminConsole({
                 />
               )}
 
-              {(active === "map" || active === "owners" || active === "activity") && (
-                <div className="rounded-[12px] border border-border bg-card p-6">
-                  <p className="text-[16px] font-semibold text-foreground">
-                    {activeLabel}
-                  </p>
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    Scheduled for Phase 9 of the admin redesign.
-                  </p>
-                </div>
+              {active === "map" && (
+                <MapPage listings={listings} onReviewListing={openQueue} />
+              )}
+
+              {active === "owners" && (
+                <OwnersPage
+                  listings={listings}
+                  reports={reports}
+                  onFilterOwner={(q) => {
+                    setGlobalQuery(q);
+                    setQueueFilter("ALL");
+                    setActive("queue");
+                  }}
+                />
+              )}
+
+              {active === "activity" && (
+                <ActivityPage onNotify={setToastMessage} />
               )}
             </motion.div>
           </main>
