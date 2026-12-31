@@ -22,6 +22,7 @@ import {
 import { EmptyState } from "./EmptyState";
 import { CountUp } from "./CountUp";
 import { ErrorState, LoadingSkeleton } from "./FeedbackStates";
+import { PageHeader } from "./shell/PageHeader";
 import { StatusBadge } from "./StatusBadge";
 
 function formatAttentionBadge(
@@ -131,7 +132,8 @@ export function OverviewPage({
   const recentBookings = bookings.slice(0, 6);
 
   return (
-    <div className="flex w-full flex-col gap-6">
+    <div className="flex w-full flex-col gap-5">
+      <PageHeader title="Overview" />
       {error && <ErrorState message={error} onRetry={onRetry} />}
 
       {/* 4 compact clickable KPI cards ordered by urgency */}

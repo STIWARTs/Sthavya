@@ -45,6 +45,7 @@ import {
   LoadingSkeleton,
 } from "./FeedbackStates";
 import { MapPinCard } from "./MapPinCard";
+import { PageHeader } from "./shell/PageHeader";
 import { StatusBadge } from "./StatusBadge";
 import { WeeklyHours } from "./WeeklyHours";
 
@@ -829,9 +830,28 @@ export function ReviewQueuePage({
   }
 
   return (
-    <div className="flex w-full flex-col min-[900px]:h-[calc(100vh-56px)] min-[900px]:overflow-hidden">
-      {/* Compact toolbar row: status tabs + sort */}
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border bg-card px-4 py-2 sm:px-6">
+    <div className="flex w-full flex-col min-[900px]:h-[calc(100dvh-var(--shell-top,0px))] min-[900px]:overflow-hidden">
+      {/* Page title + toolbar row: status tabs + sort */}
+      <div className="shrink-0 space-y-2 border-b border-border bg-card px-4 py-3 sm:px-6">
+        <PageHeader
+          title="Review queue"
+          toolbar={
+            <label className="flex items-center gap-2 text-[13px] text-muted-foreground">
+              <span>Sort</span>
+              <select
+                aria-label="Sort listings"
+                value={sortOrder}
+                onChange={(e) => setSortOrder(e.target.value as SortOrder)}
+                className="h-9 rounded-[8px] border border-input bg-card px-2.5 text-[13px] font-medium text-foreground focus:border-ring focus:outline-none"
+              >
+                <option value="oldest">Oldest first</option>
+                <option value="newest">Newest first</option>
+                <option value="price_asc">Price: low to high</option>
+                <option value="price_desc">Price: high to low</option>
+              </select>
+            </label>
+          }
+        />
         <div
           role="tablist"
           aria-label="Filter submissions by status"
@@ -872,21 +892,6 @@ export function ReviewQueuePage({
             );
           })}
         </div>
-
-        <label className="flex items-center gap-2 text-[13px] text-muted-foreground">
-          <span>Sort</span>
-          <select
-            aria-label="Sort listings"
-            value={sortOrder}
-            onChange={(e) => setSortOrder(e.target.value as SortOrder)}
-            className="h-9 rounded-[8px] border border-input bg-card px-2.5 text-[13px] font-medium text-foreground focus:border-ring focus:outline-none"
-          >
-            <option value="oldest">Oldest first</option>
-            <option value="newest">Newest first</option>
-            <option value="price_asc">Price: low to high</option>
-            <option value="price_desc">Price: high to low</option>
-          </select>
-        </label>
       </div>
 
       {error && (
