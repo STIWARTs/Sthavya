@@ -202,6 +202,9 @@ class _ParkingOrbitScreenState extends State<ParkingOrbitScreen> {
                             : sthavyaNativeMapEnabled
                             ? MapLibreMap(
                                 styleString: MapConfig.lightStyleUrl,
+                                androidView: const AndroidMapView(
+                                  surface: AndroidMapSurface.textureView,
+                                ),
                                 compassEnabled: false,
                                 rotateGesturesEnabled: true,
                                 tiltGesturesEnabled: true,

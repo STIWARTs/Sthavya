@@ -632,6 +632,9 @@ class _InteractiveMapState extends State<InteractiveMap> {
       },
       child: MapLibreMap(
         styleString: session.styleUrl,
+        androidView: const AndroidMapView(
+          surface: AndroidMapSurface.textureView,
+        ),
         compassEnabled: false,
         attributionEnabled: true,
         attributionButtonPosition: AttributionButtonPosition.bottomLeft,

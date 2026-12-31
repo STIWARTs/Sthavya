@@ -1,13 +1,14 @@
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sthavya_mobile/app/about_screen.dart';
+import 'package:sthavya_mobile/app/services/app_update_service.dart';
 import 'package:sthavya_mobile/app/theme/sthavya_theme.dart';
 import 'package:sthavya_mobile/app/widgets/sthavya_avatar.dart';
 import 'package:sthavya_mobile/app/widgets/sthavya_widgets.dart';
 import 'package:sthavya_mobile/features/auth/domain/auth_account.dart';
 import 'package:sthavya_mobile/features/auth/presentation/auth_view_model.dart';
 
-class ProfileScreen extends StatelessWidget {
+class ProfileScreen extends StatefulWidget {
   const ProfileScreen({
     required this.account,
     required this.viewModel,
@@ -22,8 +23,56 @@ class ProfileScreen extends StatelessWidget {
   final ValueChanged<ThemeMode>? onThemeModeChanged;
 
   @override
+  State<ProfileScreen> createState() => _ProfileScreenState();
+}
+
+class _ProfileScreenState extends State<ProfileScreen> {
+  String _currentVersion = '';
+  bool _checkingUpdate = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadCurrentVersion();
+  }
+
+  Future<void> _loadCurrentVersion() async {
+    final version = await AppUpdateService.getCurrentVersion();
+    if (mounted) {
+      setState(() => _currentVersion = version);
+    }
+  }
+
+  Future<void> _checkForUpdates() async {
+    if (_checkingUpdate) return;
+    setState(() => _checkingUpdate = true);
+    try {
+      final result = await AppUpdateService.checkForUpdate();
+      if (!mounted) return;
+      switch (result) {
+        case AppUpdateAvailable(:final info):
+          await showAppUpdateDialog(context, info);
+        case AppUpToDate(:final currentVersion):
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text("You're on the latest version (v$currentVersion)."),
+            ),
+          );
+        case AppUpdateCheckFailed(:final message):
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(message)),
+          );
+      }
+    } finally {
+      if (mounted) setState(() => _checkingUpdate = false);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final t = SthavyaTokens.of(context);
+    final account = widget.account;
+    final viewModel = widget.viewModel;
     final roleLine = account.accountType == AccountType.owner
         ? 'Owner account'
         : 'Driver account';
@@ -91,13 +140,45 @@ class ProfileScreen extends StatelessWidget {
         const SizedBox(height: SthavyaSpace.s6),
         ListGroup(
           children: [
-            if (onThemeModeChanged != null)
+            if (widget.onThemeModeChanged != null)
               _ThemeToggleRow(
                 isDark: Theme.of(context).brightness == Brightness.dark,
-                onChanged: (dark) => onThemeModeChanged!(
+                onChanged: (dark) => widget.onThemeModeChanged!(
                   dark ? ThemeMode.dark : ThemeMode.light,
                 ),
               ),
+            _ProfileRow(
+              key: const Key('profile-check-updates'),
+              icon: LucideIcons.download,
+              label: 'Check for updates',
+              trailingWidget: _checkingUpdate
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (_currentVersion.isNotEmpty) ...[
+                          Text(
+                            'v$_currentVersion',
+                            style: SthavyaTheme.tabular(
+                              Theme.of(context).textTheme.bodySmall ??
+                                  const TextStyle(),
+                            ).copyWith(color: t.inkMuted),
+                          ),
+                          const SizedBox(width: 6),
+                        ],
+                        Icon(
+                          LucideIcons.chevronRight,
+                          size: 18,
+                          color: t.inkMuted,
+                        ),
+                      ],
+                    ),
+              onTap: _checkForUpdates,
+            ),
             _ProfileRow(
               icon: LucideIcons.info,
               label: 'About STHAVYA',
@@ -149,7 +230,7 @@ class ProfileScreen extends StatelessWidget {
       ),
     );
     if (confirmed == true) {
-      await viewModel.signOut();
+      await widget.viewModel.signOut();
     }
   }
 }
@@ -220,6 +301,8 @@ class _ProfileRow extends StatelessWidget {
     required this.onTap,
     this.destructive = false,
     this.trailing = true,
+    this.trailingWidget,
+    super.key,
   });
 
   final IconData icon;
@@ -227,6 +310,7 @@ class _ProfileRow extends StatelessWidget {
   final VoidCallback onTap;
   final bool destructive;
   final bool trailing;
+  final Widget? trailingWidget;
 
   @override
   Widget build(BuildContext context) {
@@ -251,7 +335,9 @@ class _ProfileRow extends StatelessWidget {
                   ),
                 ),
               ),
-              if (trailing)
+              if (trailingWidget case final custom?)
+                custom
+              else if (trailing)
                 Icon(LucideIcons.chevronRight, size: 18, color: t.inkMuted),
             ],
           ),

@@ -310,6 +310,8 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
         _suggestions.isNotEmpty || _searching || _searchError != null;
 
     return Scaffold(
+      // Prevent MapLibreGL surface resize blackouts when the search keyboard opens.
+      resizeToAvoidBottomInset: false,
       appBar: AppBar(
         title: const Text('Pick bay location'),
       ),
@@ -326,6 +328,9 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
                     },
                     child: MapLibreMap(
                       styleString: styleUrl,
+                      androidView: const AndroidMapView(
+                        surface: AndroidMapSurface.textureView,
+                      ),
                       initialCameraPosition: CameraPosition(
                         target: LatLng(_lat, _lng),
                         zoom: 16,
