@@ -1,10 +1,14 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createDemoAdminApi } from "./api";
 import { App } from "./App";
 import { BayPlan, evaluateVehicleFit } from "./components/BayPlan";
 import { ReviewQueuePage } from "./components/ReviewQueuePage";
+
+beforeEach(() => {
+  window.history.replaceState(null, "", "/");
+});
 
 describe("ReviewQueuePage", () => {
   it("loads pending DEMO listing and requires a reason before rejecting", async () => {
@@ -61,6 +65,7 @@ describe("ReviewQueuePage", () => {
       expect(onNotify).toHaveBeenCalledWith("Listing approved");
     });
 
+    await user.click(screen.getByRole("tab", { name: /Approved/i }));
     expect(screen.getByText("Approved & live")).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Reject listing" }),
