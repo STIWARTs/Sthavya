@@ -5,7 +5,7 @@
 <h1 align="center">STHAVYA</h1>
 
 <p align="center">
-  <strong>Transactional peer-to-peer private parking marketplace — Raipur, Bhilai &amp; Durg (<code>Asia/Kolkata</code>).</strong>
+  <strong>Transactional peer-to-peer private parking marketplace</strong>
 </p>
 
 <p align="center">
@@ -25,24 +25,6 @@ STHAVYA converts underutilized residential parking bays into time-windowed, conf
 
 > [!IMPORTANT]
 > **Pilot / Demo Boundary:** No real payments are collected (`payment_status = 'NOT_REQUIRED'`). Synthetic seeded listings (including 20 Raipur bays in `supabase/seeds/raipur_20_owners.sql`) are provided for development and verification. No government identity documents or continuous background location histories are persisted.
-
----
-
-## Table of Contents
-
-1. [System Architecture & Trust Boundaries](#system-architecture--trust-boundaries)
-2. [Domain Model & Transactional Integrity](#domain-model--transactional-integrity)
-3. [Geospatial, Mapping & 3D Navigation Engine](#geospatial-mapping--3d-navigation-engine)
-4. [Client Architectures](#client-architectures)
-5. [Database Migrations & Storage RLS Matrix](#database-migrations--storage-rls-matrix)
-6. [REST API Contract](#rest-api-contract)
-7. [Repository Topology](#repository-topology)
-8. [Local Development & Cloud Operations](#local-development--cloud-operations)
-9. [Environment Variables](#environment-variables)
-10. [Verification & Testing](#verification--testing)
-11. [Screenshots](#screenshots)
-12. [Known Limitations & Pre-Pilot Checklist](#known-limitations--pre-pilot-checklist)
-13. [Contributing](#contributing)
 
 ---
 
@@ -97,7 +79,7 @@ flowchart TB
   Owner --> Nom
 ```
 
-### Key Architectural Decisions
+<!-- ### Key Architectural Decisions
 
 - **No direct client writes to business tables:** `authenticated` cannot mutate `parking_listings`, `schedule_entries`, `bookings`, or `profiles.account_type` directly via PostgREST. All state transitions pass through the Edge Function (which verifies the caller's JWT and role) and invoke `service_role`-granted `SECURITY DEFINER` RPCs with `set search_path = ''`.
 - **Single-source scheduling:** Both confirmed driver reservations (`BOOKING`) and owner blackouts (`BLOCK`) live in `public.schedule_entries`, preventing double-booking across competing transaction types without application-level distributed locks.
@@ -127,7 +109,7 @@ constraint schedule_entries_no_overlap exclude using gist (
 2. **Partial GiST index (`where (released_at is null)`)** frees cancelled or no-show slots without deleting audit history.
 3. **Composite foreign key `(id, entry_kind) → schedule_entries(id, kind)`** mathematically guarantees a `bookings` row can never reference a `BLOCK` schedule entry.
 4. **Idempotent booking creation** is enforced via `unique (driver_id, request_id)` using client-generated UUIDv4 `request_id` tokens, surviving mobile network retries cleanly.
-5. **Lock ordering protocol:** Every booking or block mutation executes `SELECT 1 FROM public.parking_listings WHERE id = $listing_id FOR UPDATE` before reading or updating schedule/booking rows, preventing write skew and deadlocks.
+5. **Lock ordering protocol:** Every booking or block mutation executes `SELECT 1 FROM public.parking_listings WHERE id = $listing_id FOR UPDATE` before reading or updating schedule/booking rows, preventing write skew and deadlocks. -->
 
 ### State Machines
 
@@ -157,7 +139,7 @@ stateDiagram-v2
   NO_SHOW --> [*]
 ```
 
-### Search Availability vs. Authoritative Booking
+<!-- ### Search Availability vs. Authoritative Booking
 
 Search (`public.search_available_listings`) is explicitly **advisory**:
 - Returns both available **and** currently occupied bays (`is_available`, `occupied_until`), sorting available inventory first so drivers immediately see when an occupied bay frees up (IST clock) rather than assuming the location has no parking.
@@ -281,7 +263,7 @@ Base path: `/functions/v1/api/v1` (implemented in [`supabase/functions/api/index
 
 See [`docs/API_CONTRACT.md`](docs/API_CONTRACT.md) for complete request/response schemas and error codes.
 
----
+--- -->
 
 ## Repository Topology
 
@@ -360,30 +342,7 @@ flutter build apk --release \
 > [!TIP]
 > Pre-built standalone cloud APKs are published under [**GitHub Releases**](https://github.com/STIWARTs/Sthavya/releases/latest) (latest: **`STHAVYA v1.4.3`**). On Linux workstations with Android Emulator `36.1.9.0` + NVIDIA driver `620.73` (where `-gpu host` can segfault with exit code `139`), pass `-gpu swiftshader_indirect -memory 2048 -cores 2 -no-snapshot-load` for stability, or deploy directly to a physical Android device.
 
-### 3. Admin Console (`admin/`)
-
-Create `admin/.env.local` (gitignored):
-
-```env
-VITE_SUPABASE_URL=https://mbgkymnqsfushzeacwyo.supabase.co
-VITE_SUPABASE_ANON_KEY=<cloud-anon-key>
-```
-
-```bash
-cd admin
-npm install
-npm run dev                     # http://localhost:5173
-```
-
-### 4. Deploying Admin to Vercel
-
-1. Import **`STIWARTs/Sthavya`** in Vercel.
-2. Configure **Root Directory:** `admin` · **Framework:** `Vite` · **Build Command:** `npm run build` · **Output Directory:** `dist` (do **not** leave `npm run dev`).
-3. Add `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` under **Environment Variables**.
-4. Assign your production domain under **Domains** (branch/preview URLs enable Vercel Authentication by default; use the production domain or disable Deployment Protection for public access).
-5. Add the deployed origin to **Supabase Dashboard → Authentication → URL Configuration → Redirect URLs**.
-
-### 5. Pushing Database Migrations to Cloud
+### 3. Pushing Database Migrations to Cloud
 
 ```bash
 supabase link --project-ref mbgkymnqsfushzeacwyo
@@ -392,7 +351,7 @@ supabase db push --linked --yes
 
 ---
 
-## Environment Variables
+<!-- ## Environment Variables
 
 | App | Variable | Required | Default / Notes |
 | --- | --- | --- | --- |
@@ -408,7 +367,7 @@ supabase db push --linked --yes
 | `admin/` | `VITE_SUPABASE_URL` | No | Enables live Supabase mode when paired with anon key |
 | `admin/` | `VITE_SUPABASE_ANON_KEY` | No | Publishable/anon key for admin sign-in |
 
----
+--- -->
 
 ## Verification & Testing
 
