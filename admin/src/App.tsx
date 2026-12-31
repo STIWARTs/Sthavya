@@ -175,6 +175,13 @@ function AdminConsole({
   const [isDark, setIsDark] = useState(false);
 
   useEffect(() => {
+    document.documentElement.dataset.ui = "admin";
+    return () => {
+      delete document.documentElement.dataset.ui;
+    };
+  }, []);
+
+  useEffect(() => {
     document.documentElement.classList.toggle("dark", isDark);
   }, [isDark]);
 
