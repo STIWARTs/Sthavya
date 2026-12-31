@@ -135,7 +135,13 @@ export function App({ api: injectedApi }: { api?: AdminApi }) {
   }
 
   if (useLiveAuth && !hasSession) {
-    return <AdminLoginPage signIn={handleSignIn} onSuccess={handleSignedIn} />;
+    return (
+      <AdminLoginPage
+        signIn={handleSignIn}
+        onSuccess={handleSignedIn}
+        lobbyClient={supabaseClient}
+      />
+    );
   }
 
   return (

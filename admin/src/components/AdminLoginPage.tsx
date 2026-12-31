@@ -1,16 +1,22 @@
 import { useEffect, useRef, useState } from "react";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { Eye, EyeOff } from "lucide-react";
+import {
+  CAR_SLOTS,
+  MAX_LOT_PLAYERS,
+  createLoginLobby,
+  getCarMTV,
+  getCarSlot,
+  type CarPosePayload,
+  type LobbyMember,
+  type LoginLobby,
+  type LoginLobbyCallbacks,
+} from "../utils/loginLobby";
 
 const W = 1200;
 const H = 750;
 const MOBILE_BREAKPOINT = 800;
-
-const PARKED: ReadonlyArray<[number, number, string]> = [
-  [60, 590, "#2EC4B6"],
-  [180, 590, "#FF7A59"],
-  [940, 590, "#5B8DEF"],
-  [1060, 590, "#F2F3F7"],
-];
+const POSE_INTERVAL_MS = 50;
 
 interface CarState {
   x: number;
@@ -18,6 +24,22 @@ interface CarState {
   a: number;
   vx: number;
   vy: number;
+}
+
+interface RemoteCarState {
+  id: string;
+  slot: number;
+  x: number;
+  y: number;
+  a: number;
+  tx: number;
+  ty: number;
+  ta: number;
+  vx: number;
+  vy: number;
+  drifting: boolean;
+  exiting: boolean;
+  hornRing: number;
 }
 
 interface Coin {
@@ -51,6 +73,11 @@ interface Bay {
 export interface AdminLoginPageProps {
   signIn: (email: string, password: string) => Promise<boolean>;
   onSuccess: () => void;
+  lobbyClient?: SupabaseClient | null;
+  lobbyFactory?: (
+    client: SupabaseClient | null,
+    callbacks: LoginLobbyCallbacks,
+  ) => LoginLobby;
 }
 
 const inputBaseStyle: React.CSSProperties = {
@@ -279,7 +306,12 @@ function MobileStackedLogin({ signIn, onSuccess }: AdminLoginPageProps) {
   );
 }
 
-function DriveLoginCanvas({ signIn, onSuccess }: AdminLoginPageProps) {
+function DriveLoginCanvas({
+  signIn,
+  onSuccess,
+  lobbyClient = null,
+  lobbyFactory = createLoginLobby,
+}: AdminLoginPageProps) {
   const stageRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const emailRef = useRef<HTMLInputElement>(null);
@@ -289,8 +321,12 @@ function DriveLoginCanvas({ signIn, onSuccess }: AdminLoginPageProps) {
 
   const signInRef = useRef(signIn);
   const onSuccessRef = useRef(onSuccess);
+  const lobbyClientRef = useRef(lobbyClient);
+  const lobbyFactoryRef = useRef(lobbyFactory);
   signInRef.current = signIn;
   onSuccessRef.current = onSuccess;
+  lobbyClientRef.current = lobbyClient;
+  lobbyFactoryRef.current = lobbyFactory;
 
   const [showPassword, setShowPassword] = useState(false);
 
@@ -304,8 +340,20 @@ function DriveLoginCanvas({ signIn, onSuccess }: AdminLoginPageProps) {
     if (!stage || !cv || !E || !P || !form || !msg) return;
 
     const g = cv.getContext("2d");
+    let vw = window.innerWidth;
+    let vh = window.innerHeight;
+    let scale = Math.min(vw / W, vh / H);
+    let offsetX = (vw - W * scale) / 2;
+    let offsetY = (vh - H * scale) / 2;
+
     const fit = () => {
-      const scale = Math.min(window.innerWidth / W, window.innerHeight / H);
+      vw = window.innerWidth;
+      vh = window.innerHeight;
+      scale = Math.min(vw / W, vh / H);
+      offsetX = (vw - W * scale) / 2;
+      offsetY = (vh - H * scale) / 2;
+      cv.width = vw;
+      cv.height = vh;
       stage.style.transform = `scale(${scale}) translate(-50%,-50%)`;
     };
     window.addEventListener("resize", fit);
@@ -316,9 +364,11 @@ function DriveLoginCanvas({ signIn, onSuccess }: AdminLoginPageProps) {
         ? window.matchMedia("(prefers-reduced-motion:reduce)").matches
         : false;
 
+    const SKID_PAD_X = 600;
+    const SKID_PAD_Y = 300;
     const skid = document.createElement("canvas");
-    skid.width = W;
-    skid.height = H;
+    skid.width = W + SKID_PAD_X * 2;
+    skid.height = H + SKID_PAD_Y * 2;
     const sk = skid.getContext("2d");
 
     const BAYS: Bay[] = [
@@ -329,10 +379,31 @@ function DriveLoginCanvas({ signIn, onSuccess }: AdminLoginPageProps) {
     let mounted = true;
     let rafId = 0;
     let redirectTimer: number | null = null;
-    let chimeTimer: number | null = null;
+    const chimeTimers: number[] = [];
     let ac: AudioContext | null = null;
 
-    let car: CarState = { x: 600, y: 640, a: -Math.PI / 2, vx: 0, vy: 0 };
+    let mySlot = 0;
+    let lotFull = false;
+    let hasMoved = false;
+    let isAuthAutoDriving = false;
+    let ownHornRing = 0;
+    let remoteGateOpenUntil = 0;
+    let tempMsgUntil = 0;
+    let lastOwnMsg = "Drive into a bay to type, or just click a field";
+    let lastPoseSentAt = 0;
+    let lastBumpFeedbackAt = 0;
+    let lastSentMoving = false;
+    let knownMemberIds = new Set<string>();
+    let onlineMembers: LobbyMember[] = [];
+    const remoteCars = new Map<string, RemoteCarState>();
+
+    let car: CarState = {
+      x: CAR_SLOTS[0].spawnX,
+      y: CAR_SLOTS[0].spawnY,
+      a: CAR_SLOTS[0].spawnAngle,
+      vx: 0,
+      vy: 0,
+    };
     let path: Array<[number, number]> = [];
     let gate: "closed" | "checking" | "open" = "closed";
     let arm = 0;
@@ -346,10 +417,24 @@ function DriveLoginCanvas({ signIn, onSuccess }: AdminLoginPageProps) {
     let keys: Record<string, 1> = {};
 
     const say = (t: string) => {
+      lastOwnMsg = t;
+      tempMsgUntil = 0;
       msg.textContent = t;
     };
 
-    const beep = (f: number, d = 0.12) => {
+    const sayTemp = (t: string, durationMs = 3500) => {
+      msg.textContent = t;
+      tempMsgUntil = performance.now() + durationMs;
+    };
+
+    const scheduleChime = (fn: () => void, ms: number) => {
+      const id = window.setTimeout(() => {
+        if (mounted) fn();
+      }, ms);
+      chimeTimers.push(id);
+    };
+
+    const beep = (f: number, d = 0.12, gain = 0.05) => {
       try {
         const AudioCtx =
           window.AudioContext ||
@@ -361,7 +446,7 @@ function DriveLoginCanvas({ signIn, onSuccess }: AdminLoginPageProps) {
         const v = ac.createGain();
         o.type = "square";
         o.frequency.value = f;
-        v.gain.value = 0.05;
+        v.gain.value = gain;
         o.connect(v).connect(ac.destination);
         o.start();
         o.stop(ac.currentTime + d);
@@ -370,26 +455,197 @@ function DriveLoginCanvas({ signIn, onSuccess }: AdminLoginPageProps) {
       }
     };
 
+    const spawnConfetti = (accentColor?: string) => {
+      if (calm) return;
+      const palette = accentColor
+        ? [accentColor, "#F5B800", "#2FE07A", "#FFFFFF"]
+        : ["#F5B800", "#2FE07A", "#FF7A59", "#5B8DEF"];
+      for (let i = 0; i < 160; i++) {
+        conf.push({
+          x: 600,
+          y: 270,
+          vx: (Math.random() - 0.5) * 700,
+          vy: -Math.random() * 500,
+          c: palette[i % palette.length],
+        });
+      }
+    };
+
     const clearTimers = () => {
       if (redirectTimer !== null) {
         window.clearTimeout(redirectTimer);
         redirectTimer = null;
       }
-      if (chimeTimer !== null) {
-        window.clearTimeout(chimeTimer);
-        chimeTimer = null;
+      while (chimeTimers.length > 0) {
+        const id = chimeTimers.pop();
+        if (id !== undefined) window.clearTimeout(id);
       }
     };
 
+    let lobby: LoginLobby | null = null;
+
+    const sendPoseNow = (drifting = false, exiting = false) => {
+      if (!lobby || lotFull) return;
+      lobby.publishPose({
+        slot: mySlot,
+        x: car.x,
+        y: car.y,
+        a: car.a,
+        vx: car.vx,
+        vy: car.vy,
+        drifting,
+        exiting,
+      });
+    };
+
+    lobby = lobbyFactoryRef.current(lobbyClientRef.current, {
+      onSlotChange(slot, isFull) {
+        if (!mounted) return;
+        lotFull = isFull;
+        if (slot !== null) {
+          const previousSlot = mySlot;
+          mySlot = slot;
+          if (slot !== previousSlot && !hasMoved && gate === "closed" && !done) {
+            const spec = getCarSlot(slot);
+            car = {
+              x: spec.spawnX,
+              y: spec.spawnY,
+              a: spec.spawnAngle,
+              vx: 0,
+              vy: 0,
+            };
+          }
+          // Remove any ghost remote entry claiming our new slot
+          for (const [peerId, r] of remoteCars.entries()) {
+            if (r.slot === slot) remoteCars.delete(peerId);
+          }
+          sendPoseNow(false, gate === "open");
+        }
+      },
+      onMembersChange(members) {
+        if (!mounted) return;
+        onlineMembers = members;
+        const nextIds = new Set(members.map((m) => m.id));
+        let sawNewPeer = false;
+        for (const m of members) {
+          if (m.id !== lobby?.id && !knownMemberIds.has(m.id)) {
+            sawNewPeer = true;
+          }
+          // Ensure online peer slots are mirrored even before first pose packet
+          if (m.id !== lobby?.id && m.slot !== null && !remoteCars.has(m.id)) {
+            const spec = getCarSlot(m.slot);
+            remoteCars.set(m.id, {
+              id: m.id,
+              slot: m.slot,
+              x: spec.spawnX,
+              y: spec.spawnY,
+              a: spec.spawnAngle,
+              tx: spec.spawnX,
+              ty: spec.spawnY,
+              ta: spec.spawnAngle,
+              vx: 0,
+              vy: 0,
+              drifting: false,
+              exiting: false,
+              hornRing: 0,
+            });
+          } else if (m.id !== lobby?.id && m.slot !== null) {
+            const existing = remoteCars.get(m.id);
+            if (existing) existing.slot = m.slot;
+          }
+        }
+        knownMemberIds = nextIds;
+        if (sawNewPeer) {
+          sendPoseNow(false, gate === "open");
+        }
+      },
+      onRemotePose(pose: CarPosePayload) {
+        if (!mounted || pose.id === lobby?.id) return;
+        const existing = remoteCars.get(pose.id);
+        if (!existing) {
+          remoteCars.set(pose.id, {
+            id: pose.id,
+            slot: pose.slot,
+            x: pose.x,
+            y: pose.y,
+            a: pose.a,
+            tx: pose.x,
+            ty: pose.y,
+            ta: pose.a,
+            vx: pose.vx,
+            vy: pose.vy,
+            drifting: Boolean(pose.drifting),
+            exiting: Boolean(pose.exiting),
+            hornRing: 0,
+          });
+          return;
+        }
+        existing.slot = pose.slot;
+        existing.tx = pose.x;
+        existing.ty = pose.y;
+        existing.ta = pose.a;
+        existing.vx = pose.vx;
+        existing.vy = pose.vy;
+        existing.drifting = Boolean(pose.drifting);
+        existing.exiting = Boolean(pose.exiting);
+      },
+      onRemoteHorn(horn) {
+        if (!mounted || horn.id === lobby?.id) return;
+        const existing = remoteCars.get(horn.id);
+        if (existing) existing.hornRing = 1;
+        beep(310, 0.22, 0.025);
+        scheduleChime(() => beep(390, 0.22, 0.025), 90);
+      },
+      onRemoteCelebrate(event) {
+        if (!mounted || event.id === lobby?.id) return;
+        const spec = getCarSlot(event.slot);
+        // Open barrier visually for the celebrating peer WITHOUT unlocking local gate/session
+        remoteGateOpenUntil = performance.now() + 2600;
+        spawnConfetti(spec.color);
+        beep(587, 0.12, 0.035);
+        scheduleChime(() => beep(880, 0.22, 0.035), 140);
+        sayTemp(`${spec.name} car entered the dashboard! 🎉`, 3500);
+        const existing = remoteCars.get(event.id);
+        if (existing) existing.exiting = true;
+      },
+      onRemoteLeave(peerId) {
+        if (!mounted) return;
+        remoteCars.delete(peerId);
+      },
+      onRemoteBump(bump) {
+        if (!mounted || gate !== "closed" || done) return;
+        // Apply playful knockback impulse when another player bumps into us
+        if (path.length === 0) {
+          car.vx += bump.ivx * 0.65;
+          car.vy += bump.ivy * 0.65;
+          const now = performance.now();
+          if (now - lastBumpFeedbackAt > 350) {
+            lastBumpFeedbackAt = now;
+            shake = calm ? 0 : 6;
+            beep(115, 0.08, 0.04);
+          }
+        }
+      },
+    });
+
     const reset = () => {
       clearTimers();
-      car = { x: 600, y: 640, a: -Math.PI / 2, vx: 0, vy: 0 };
+      const spec = getCarSlot(mySlot);
+      car = {
+        x: spec.spawnX,
+        y: spec.spawnY,
+        a: spec.spawnAngle,
+        vx: 0,
+        vy: 0,
+      };
       path = [];
       gate = "closed";
       arm = 0;
       earned = 0;
       done = false;
       bay = null;
+      hasMoved = false;
+      isAuthAutoDriving = false;
       conf = [];
       coins = [
         [470, 200],
@@ -409,8 +665,9 @@ function DriveLoginCanvas({ signIn, onSuccess }: AdminLoginPageProps) {
       ].map(([x, y]) => ({ x, y, vx: 0, vy: 0 }));
       E.value = "";
       P.value = "";
-      sk?.clearRect(0, 0, W, H);
+      sk?.clearRect(0, 0, skid.width, skid.height);
       say("Drive into a bay to type, or just click a field");
+      sendPoseNow(false, false);
     };
 
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -423,10 +680,15 @@ function DriveLoginCanvas({ signIn, onSuccess }: AdminLoginPageProps) {
         return;
       }
       keys[e.code] = 1;
-      if (/Arrow|Space/.test(e.code)) e.preventDefault();
+      if (/Arrow|Space/.test(e.code)) {
+        e.preventDefault();
+        hasMoved = true;
+      }
       if (e.code === "KeyH") {
+        ownHornRing = 1;
         beep(310, 0.35);
         beep(390, 0.35);
+        if (!lotFull) lobby?.publishHorn(mySlot);
       }
       if (e.code === "KeyR" && done) reset();
     };
@@ -446,9 +708,11 @@ function DriveLoginCanvas({ signIn, onSuccess }: AdminLoginPageProps) {
         reset();
         return;
       }
+      hasMoved = true;
+      isAuthAutoDriving = false;
       const r = cv.getBoundingClientRect();
-      const x = ((e.clientX - r.left) * W) / r.width;
-      const y = ((e.clientY - r.top) * H) / r.height;
+      const x = (e.clientX - r.left - offsetX) / scale;
+      const y = (e.clientY - r.top - offsetY) / scale;
       path = [[x, Math.max(y, 320)]];
       if (y < 320 && (x < 500 || x > 700)) path = [[x, y]];
     };
@@ -457,6 +721,7 @@ function DriveLoginCanvas({ signIn, onSuccess }: AdminLoginPageProps) {
       const listener = () => {
         keys = {};
         if (!done && bay !== b) {
+          hasMoved = true;
           bay = b;
           path = [
             [car.x, 430],
@@ -477,6 +742,8 @@ function DriveLoginCanvas({ signIn, onSuccess }: AdminLoginPageProps) {
       }
       (document.activeElement as HTMLElement | null)?.blur?.();
       if (!done) {
+        hasMoved = true;
+        isAuthAutoDriving = true;
         bay = null;
         path = [
           [600, 420],
@@ -500,6 +767,7 @@ function DriveLoginCanvas({ signIn, onSuccess }: AdminLoginPageProps) {
       car.vx = 0;
       car.vy = 280;
       beep(120, 0.3);
+      sendPoseNow(false, false);
     };
 
     const check = () => {
@@ -517,6 +785,7 @@ function DriveLoginCanvas({ signIn, onSuccess }: AdminLoginPageProps) {
             fail("Wrong email or password");
             return;
           }
+          const mySpec = getCarSlot(mySlot);
           gate = "open";
           say("Gate open. Welcome, admin!");
           path = [
@@ -524,20 +793,11 @@ function DriveLoginCanvas({ signIn, onSuccess }: AdminLoginPageProps) {
             [600, -90],
           ];
           beep(660);
-          chimeTimer = window.setTimeout(() => {
-            if (mounted) beep(990, 0.25);
-          }, 150);
-          if (!calm) {
-            for (let i = 0; i < 160; i++) {
-              conf.push({
-                x: 600,
-                y: 270,
-                vx: (Math.random() - 0.5) * 700,
-                vy: -Math.random() * 500,
-                c: ["#F5B800", "#2FE07A", "#FF7A59", "#5B8DEF"][i % 4],
-              });
-            }
-          }
+          scheduleChime(() => beep(990, 0.25), 150);
+          spawnConfetti(mySlot === 0 ? undefined : mySpec.color);
+          // Notify other cars to celebrate WITHOUT sharing email or password
+          if (!lotFull) lobby?.publishCelebrate(mySlot);
+          sendPoseNow(false, true);
         },
         () => {
           if (!mounted) return;
@@ -546,13 +806,30 @@ function DriveLoginCanvas({ signIn, onSuccess }: AdminLoginPageProps) {
       );
     };
 
+    const getOccupiedRemoteSlots = (): Set<number> => {
+      const set = new Set<number>();
+      for (const r of remoteCars.values()) set.add(r.slot);
+      return set;
+    };
+
     const update = (dt: number) => {
+      const now = performance.now();
+      if (tempMsgUntil > 0 && now >= tempMsgUntil) {
+        tempMsgUntil = 0;
+        msg.textContent = lastOwnMsg;
+      }
+
       const K = (a: string, b: string) => (keys[a] || keys[b] ? 1 : 0);
       const up = K("ArrowUp", "KeyW");
       const dn = K("ArrowDown", "KeyS");
       const turn = K("ArrowRight", "KeyD") - K("ArrowLeft", "KeyA");
 
-      if ((up || dn || turn) && gate === "closed") path = [];
+      if ((up || dn || turn) && gate === "closed") {
+        path = [];
+        isAuthAutoDriving = false;
+      }
+
+      let driftingNow = false;
 
       if (path.length) {
         const [tx, ty] = path[0];
@@ -590,27 +867,23 @@ function DriveLoginCanvas({ signIn, onSuccess }: AdminLoginPageProps) {
         car.x += car.vx * dt;
         car.y += car.vy * dt;
 
-        if (sk && (Math.abs(l) > 35 || (keys.Space && Math.abs(f) > 90))) {
+        driftingNow = Math.abs(l) > 35 || Boolean(keys.Space && Math.abs(f) > 90);
+        if (sk && driftingNow) {
           sk.fillStyle = "rgba(0,0,0,.3)";
           for (const o of [-18, 18]) {
             sk.fillRect(
-              car.x - c * 26 - s * o - 3,
-              car.y - s * 26 + c * o - 3,
+              car.x - c * 26 - s * o - 3 + SKID_PAD_X,
+              car.y - s * 26 + c * o - 3 + SKID_PAD_Y,
               6,
               6,
             );
           }
         }
 
+        // Static gate walls (unoccupied parked cars use exact OBB collision below)
         const walls: Array<[number, number, number, number]> = [
           [520, 0, 20, 280],
           [660, 0, 20, 280],
-          ...PARKED.map(([x, y]): [number, number, number, number] => [
-            x,
-            y,
-            80,
-            140,
-          ]),
         ];
         if (gate !== "open") walls.push([540, 262, 120, 16]);
 
@@ -635,8 +908,66 @@ function DriveLoginCanvas({ signIn, onSuccess }: AdminLoginPageProps) {
           }
         }
 
-        car.x = Math.max(30, Math.min(W - 30, car.x));
-        car.y = Math.max(30, Math.min(H - 30, car.y));
+        // Exact full-body rotated OBB collision against unoccupied parked cars & live remote cars
+        const occupiedRemoteSlots = getOccupiedRemoteSlots();
+        const resolveCarHit = (
+          tx: number,
+          ty: number,
+          ta: number,
+          tvx: number,
+          tvy: number,
+          remoteId?: string,
+        ) => {
+          const mtv = getCarMTV(car.x, car.y, car.a, tx, ty, ta);
+          if (!mtv) return;
+
+          car.x += mtv.ux * mtv.overlap;
+          car.y += mtv.uy * mtv.overlap;
+
+          const rvx = car.vx - tvx;
+          const rvy = car.vy - tvy;
+          const vn = rvx * mtv.ux + rvy * mtv.uy;
+          if (vn < 0) {
+            const bounce = (remoteId ? 1.35 : 1.45) * vn;
+            car.vx -= bounce * mtv.ux;
+            car.vy -= bounce * mtv.uy;
+            if (vn < -55) {
+              const now = performance.now();
+              if (now - lastBumpFeedbackAt > 350) {
+                lastBumpFeedbackAt = now;
+                shake = calm ? 0 : Math.min(10, 4 + Math.abs(vn) / 60);
+                beep(remoteId ? 115 : 95, 0.09, 0.04);
+              }
+              if (remoteId && !lotFull) {
+                lobby?.publishBump?.(
+                  mySlot,
+                  remoteId,
+                  bounce * mtv.ux * 0.85,
+                  bounce * mtv.uy * 0.85,
+                );
+              }
+            }
+          }
+        };
+
+        for (const spec of CAR_SLOTS) {
+          if (spec.slot === mySlot || occupiedRemoteSlots.has(spec.slot)) continue;
+          resolveCarHit(spec.spawnX, spec.spawnY, spec.spawnAngle, 0, 0);
+        }
+
+        if (gate === "closed" && !isAuthAutoDriving) {
+          for (const r of remoteCars.values()) {
+            if (r.exiting) continue;
+            resolveCarHit(r.x, r.y, r.a, r.vx, r.vy, r.id);
+          }
+        }
+
+        const minX = -offsetX / scale + 30;
+        const maxX = (vw - offsetX) / scale - 30;
+        const minY = -offsetY / scale + 30;
+        const maxY = (vh - offsetY) / scale - 30;
+        car.x = Math.max(minX, Math.min(maxX, car.x));
+        car.y = Math.max(minY, Math.min(maxY, car.y));
 
         const b = BAYS.find(
           (item) =>
@@ -670,15 +1001,55 @@ function DriveLoginCanvas({ signIn, onSuccess }: AdminLoginPageProps) {
         check();
       }
 
-      if (gate === "open") {
+      const barrierShouldOpen = gate === "open" || now < remoteGateOpenUntil;
+      if (barrierShouldOpen) {
         arm = Math.min(1, arm + dt * 2.5);
-        if (!done && car.y < -60) {
-          done = true;
-          say("Signed in ✓  Click anywhere to replay");
-          redirectTimer = window.setTimeout(() => {
-            if (mounted) onSuccessRef.current();
-          }, 1000);
+      } else {
+        arm = Math.max(0, arm - dt * 2.2);
+      }
+
+      if (gate === "open" && !done && car.y < -60) {
+        done = true;
+        say("Signed in ✓  Click anywhere to replay");
+        redirectTimer = window.setTimeout(() => {
+          if (mounted) onSuccessRef.current();
+        }, 1000);
+      }
+
+      // Smoothly interpolate remote cars
+      for (const r of remoteCars.values()) {
+        const lerp = Math.min(1, dt * 14);
+        r.x += (r.tx - r.x) * lerp;
+        r.y += (r.ty - r.y) * lerp;
+        const da = Math.atan2(Math.sin(r.ta - r.a), Math.cos(r.ta - r.a));
+        r.a += da * lerp;
+        if (sk && r.drifting) {
+          const rc = Math.cos(r.a);
+          const rs = Math.sin(r.a);
+          sk.fillStyle = "rgba(0,0,0,.22)";
+          for (const o of [-18, 18]) {
+            sk.fillRect(
+              r.x - rc * 26 - rs * o - 3 + SKID_PAD_X,
+              r.y - rs * 26 + rc * o - 3 + SKID_PAD_Y,
+              6,
+              6,
+            );
+          }
         }
+        if (r.hornRing > 0) r.hornRing = Math.max(0, r.hornRing - dt * 1.8);
+      }
+      if (ownHornRing > 0) ownHornRing = Math.max(0, ownHornRing - dt * 1.8);
+
+      // Broadcast own car position throttled to ~20 Hz while moving (plus stop edge)
+      const isMoving =
+        path.length > 0 ||
+        Math.hypot(car.vx, car.vy) > 4 ||
+        Boolean(up || dn || turn) ||
+        gate === "open";
+      if ((isMoving || lastSentMoving) && now - lastPoseSentAt >= POSE_INTERVAL_MS) {
+        lastPoseSentAt = now;
+        lastSentMoving = isMoving;
+        sendPoseNow(driftingNow, gate === "open");
       }
 
       for (const o of coins) {
@@ -701,8 +1072,12 @@ function DriveLoginCanvas({ signIn, onSuccess }: AdminLoginPageProps) {
         o.y += o.vy * dt;
         o.vx *= 0.93;
         o.vy *= 0.93;
-        if (o.x < 15 || o.x > W - 15) o.vx *= -1;
-        if (o.y < 15 || o.y > H - 15) o.vy *= -1;
+        const coneMinX = -offsetX / scale + 15;
+        const coneMaxX = (vw - offsetX) / scale - 15;
+        const coneMinY = -offsetY / scale + 15;
+        const coneMaxY = (vh - offsetY) / scale - 15;
+        if (o.x < coneMinX || o.x > coneMaxX) o.vx *= -1;
+        if (o.y < coneMinY || o.y > coneMaxY) o.vy *= -1;
       }
 
       for (const q of conf) {
@@ -732,6 +1107,22 @@ function DriveLoginCanvas({ signIn, onSuccess }: AdminLoginPageProps) {
         g.textAlign = "center";
         g.fillText(label, x, y);
       };
+      const drawBeam = (x: number, y: number, a: number, alpha = 0.35) => {
+        g.save();
+        g.translate(x, y);
+        g.rotate(a);
+        const beam = g.createLinearGradient(40, 0, 230, 0);
+        beam.addColorStop(0, `rgba(255,240,170,${alpha})`);
+        beam.addColorStop(1, "rgba(255,240,170,0)");
+        g.fillStyle = beam;
+        g.beginPath();
+        g.moveTo(40, -14);
+        g.lineTo(230, -70);
+        g.lineTo(230, 70);
+        g.lineTo(40, 14);
+        g.fill();
+        g.restore();
+      };
       const drawCar = (x: number, y: number, a: number, col: string) => {
         g.save();
         g.translate(x, y);
@@ -752,33 +1143,54 @@ function DriveLoginCanvas({ signIn, onSuccess }: AdminLoginPageProps) {
         }
         g.restore();
       };
+      const drawHornRing = (x: number, y: number, ring: number, col: string) => {
+        if (ring <= 0) return;
+        g.save();
+        g.strokeStyle = col;
+        g.globalAlpha = ring * 0.85;
+        g.lineWidth = 4;
+        g.beginPath();
+        g.arc(x, y, 42 + (1 - ring) * 58, 0, Math.PI * 2);
+        g.stroke();
+        g.restore();
+      };
+      const drawCarLabel = (x: number, y: number, label: string, color: string) => {
+        const width = Math.max(54, label.length * 8 + 18);
+        box(x - width / 2, y - 62, width, 20, "rgba(14,26,69,.86)", 10);
+        g.strokeStyle = color;
+        g.lineWidth = 1.6;
+        g.beginPath();
+        g.roundRect(x - width / 2, y - 62, width, 20, 10);
+        g.stroke();
+        text(label, x, y - 47.5, 11.5, color);
+      };
 
       g.save();
+      g.fillStyle = "#18234F";
+      g.fillRect(0, 0, vw, vh);
+      g.translate(offsetX, offsetY);
+      g.scale(scale, scale);
+
       if (shake > 0.5) {
         g.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
         shake *= 0.88;
       }
 
-      box(-20, -20, W + 40, H + 40, "#18234F");
-      for (let x = 20; x < W; x += 80) {
+      const viewLeft = -offsetX / scale;
+      const viewRight = (vw - offsetX) / scale;
+      const viewTop = -offsetY / scale;
+
+      const startDash = Math.floor(viewLeft / 80) * 80 + 20;
+      for (let x = startDash; x < viewRight + 80; x += 80) {
         box(x, 456, 40, 5, "rgba(255,255,255,.12)");
       }
-      g.drawImage(skid, 0, 0);
+      g.drawImage(skid, -SKID_PAD_X, -SKID_PAD_Y);
 
-      g.save();
-      g.translate(car.x, car.y);
-      g.rotate(car.a);
-      const beam = g.createLinearGradient(40, 0, 230, 0);
-      beam.addColorStop(0, "rgba(255,240,170,.35)");
-      beam.addColorStop(1, "rgba(255,240,170,0)");
-      g.fillStyle = beam;
-      g.beginPath();
-      g.moveTo(40, -14);
-      g.lineTo(230, -70);
-      g.lineTo(230, 70);
-      g.lineTo(40, 14);
-      g.fill();
-      g.restore();
+      // Headlight beams for all active cars
+      for (const r of remoteCars.values()) {
+        drawBeam(r.x, r.y, r.a, 0.2);
+      }
+      drawBeam(car.x, car.y, car.a, 0.35);
 
       for (const b of BAYS) {
         const ok = b.i === E ? Boolean(E.value && E.checkValidity()) : P.value.length >= 6;
@@ -840,11 +1252,56 @@ function DriveLoginCanvas({ signIn, onSuccess }: AdminLoginPageProps) {
         disc(o.x, o.y, 4, "#FF7A29");
       }
 
-      for (const [x, y, c] of PARKED) drawCar(x + 40, y + 70, -Math.PI / 2, c);
-      drawCar(car.x, car.y, car.a, "#F5B800");
+      // Draw unoccupied parked cars
+      const occupiedRemoteSlots = getOccupiedRemoteSlots();
+      for (const spec of CAR_SLOTS) {
+        if (spec.slot === mySlot || occupiedRemoteSlots.has(spec.slot)) continue;
+        drawCar(spec.spawnX, spec.spawnY, spec.spawnAngle, spec.color);
+      }
+
+      // Draw live remote players' cars
+      for (const r of remoteCars.values()) {
+        const spec = getCarSlot(r.slot);
+        drawHornRing(r.x, r.y, r.hornRing, spec.color);
+        drawCar(r.x, r.y, r.a, spec.color);
+        drawCarLabel(r.x, r.y, spec.name.toUpperCase(), spec.color);
+      }
+
+      // Draw your own car on top
+      const mySpec = getCarSlot(mySlot);
+      drawHornRing(car.x, car.y, ownHornRing, mySpec.color);
+      drawCar(car.x, car.y, car.a, mySpec.color);
+      if (remoteCars.size > 0 || mySlot !== 0) {
+        drawCarLabel(car.x, car.y, `YOU · ${mySpec.name.toUpperCase()}`, mySpec.color);
+      }
 
       for (const q of conf) box(q.x, q.y, 8, 12, q.c, 2);
-      text(`₹ ${earned} earned`, 85, 42, 22, "#F5B800");
+      text(`₹ ${earned} earned`, viewLeft + 85, viewTop + 42, 22, "#F5B800");
+
+      // Top-right live lobby indicator (5 slot dots + count)
+      const activeSlots = new Set<number>();
+      if (!lotFull) activeSlots.add(mySlot);
+      for (const m of onlineMembers) {
+        if (m.slot !== null) activeSlots.add(m.slot);
+      }
+      const pillW = lotFull ? 198 : 164;
+      const pillX = viewRight - pillW - 18;
+      const pillY = viewTop + 18;
+      box(pillX, pillY, pillW, 34, "rgba(14,26,69,.78)", 17);
+      for (let i = 0; i < MAX_LOT_PLAYERS; i++) {
+        const spec = CAR_SLOTS[i];
+        const dx = pillX + 20 + i * 16;
+        const isOnline = activeSlots.has(i);
+        g.save();
+        g.globalAlpha = isOnline ? 1 : 0.28;
+        disc(dx, pillY + 17, isOnline ? 5.5 : 4.5, spec.color);
+        g.restore();
+      }
+      const statusLabel = lotFull
+        ? "Lot full · solo"
+        : `${Math.max(1, activeSlots.size)}/${MAX_LOT_PLAYERS} live`;
+      text(statusLabel, pillX + 94 + (pillW - 94) / 2, pillY + 21.5, 13, "#FFFFFF");
+
       g.restore();
     };
 
@@ -864,6 +1321,8 @@ function DriveLoginCanvas({ signIn, onSuccess }: AdminLoginPageProps) {
       mounted = false;
       window.cancelAnimationFrame(rafId);
       clearTimers();
+      lobby?.destroy();
+      lobby = null;
       window.removeEventListener("resize", fit);
       window.removeEventListener("keydown", handleKeyDown);
       window.removeEventListener("keyup", handleKeyUp);
@@ -887,13 +1346,27 @@ function DriveLoginCanvas({ signIn, onSuccess }: AdminLoginPageProps) {
         height: "100%",
         width: "100%",
         overflow: "hidden",
-        backgroundColor: "#0E1A45",
+        backgroundColor: "#18234F",
         fontFamily: "Hind, system-ui, sans-serif",
         color: "#fff",
       }}
     >
+      <canvas
+        ref={canvasRef}
+        width={W}
+        height={H}
+        style={{
+          position: "absolute",
+          inset: 0,
+          width: "100%",
+          height: "100%",
+          touchAction: "none",
+        }}
+      />
+
       <div
         ref={stageRef}
+        data-stage="login-overlay"
         style={{
           position: "absolute",
           left: "50%",
@@ -901,15 +1374,9 @@ function DriveLoginCanvas({ signIn, onSuccess }: AdminLoginPageProps) {
           width: W,
           height: H,
           transformOrigin: "0 0",
+          pointerEvents: "none",
         }}
       >
-        <canvas
-          ref={canvasRef}
-          width={W}
-          height={H}
-          style={{ position: "absolute", inset: 0, touchAction: "none" }}
-        />
-
         <form ref={formRef} noValidate>
           <label
             style={{
@@ -918,6 +1385,7 @@ function DriveLoginCanvas({ signIn, onSuccess }: AdminLoginPageProps) {
               left: 120,
               width: 300,
               fontWeight: 700,
+              pointerEvents: "auto",
             }}
           >
             Email
@@ -939,6 +1407,7 @@ function DriveLoginCanvas({ signIn, onSuccess }: AdminLoginPageProps) {
               left: 780,
               width: 300,
               fontWeight: 700,
+              pointerEvents: "auto",
             }}
           >
             Password
@@ -983,6 +1452,7 @@ function DriveLoginCanvas({ signIn, onSuccess }: AdminLoginPageProps) {
               fontWeight: 700,
               fontSize: 15,
               cursor: "pointer",
+              pointerEvents: "auto",
             }}
           >
             Auto-park ⏎
@@ -1010,10 +1480,22 @@ function DriveLoginCanvas({ signIn, onSuccess }: AdminLoginPageProps) {
   );
 }
 
-export function AdminLoginPage({ signIn, onSuccess }: AdminLoginPageProps) {
+export function AdminLoginPage({
+  signIn,
+  onSuccess,
+  lobbyClient,
+  lobbyFactory,
+}: AdminLoginPageProps) {
   const isNarrow = useIsNarrowViewport();
   if (isNarrow) {
     return <MobileStackedLogin signIn={signIn} onSuccess={onSuccess} />;
   }
-  return <DriveLoginCanvas signIn={signIn} onSuccess={onSuccess} />;
+  return (
+    <DriveLoginCanvas
+      signIn={signIn}
+      onSuccess={onSuccess}
+      lobbyClient={lobbyClient}
+      lobbyFactory={lobbyFactory}
+    />
+  );
 }
