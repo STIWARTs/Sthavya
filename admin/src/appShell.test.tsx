@@ -5,8 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { AppShell, type AdminLayout } from "./components/shell/AppShell";
 
 describe("AppShell Layout C (topbar)", () => {
-  it("renders top bar tabs, More menu with overflow items, and keeps data-layout='topbar'", async () => {
-    const user = userEvent.setup();
+  it("renders all top bar tabs in one line and keeps data-layout='topbar'", () => {
     const onNavigate = vi.fn();
 
     const { container } = render(
@@ -31,12 +30,12 @@ describe("AppShell Layout C (topbar)", () => {
     expect(screen.getByRole("button", { name: "Overview" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Review queue/i })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Bookings" })).toBeInTheDocument();
-
-    await user.click(screen.getByRole("button", { name: /More/i }));
-    expect(screen.getByRole("menuitem", { name: "Owners" })).toBeInTheDocument();
-    expect(screen.getByRole("menuitem", { name: "Activity" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Reports/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Map" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Owners" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Activity" })).toBeInTheDocument();
     expect(
-      screen.getByRole("menuitem", { name: "Get the Android app" }),
+      screen.getByRole("link", { name: "Get the Android app" }),
     ).toBeInTheDocument();
   });
 
