@@ -32,6 +32,66 @@ export const BOOSTER_POSITIONS: ReadonlyArray<readonly [number, number]> = [
 export const BOOSTER_COUNT = 5;
 export const BOOST_DURATION_SEC = 3.2;
 export const ADMIN_LOGO_SRC = "/Sthavya_Logo_Transparent.png";
+export const GATE_BREAK_STORAGE_KEY = "sthavya_login_gate_break";
+
+interface StoredGateBreak {
+  brokenUntil: number;
+  breakerSlot: number | null;
+}
+
+function readStoredGateBreak(now = Date.now()): StoredGateBreak | null {
+  try {
+    if (typeof window === "undefined" || !window.localStorage) return null;
+    const raw = window.localStorage.getItem(GATE_BREAK_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const brokenUntil =
+      typeof parsed?.brokenUntil === "number" && Number.isFinite(parsed.brokenUntil)
+        ? parsed.brokenUntil
+        : 0;
+    if (brokenUntil <= now) {
+      window.localStorage.removeItem(GATE_BREAK_STORAGE_KEY);
+      return null;
+    }
+    const maxUntil = now + GATE_BROKEN_DURATION_MS + 10_000;
+    const clampedUntil = Math.min(brokenUntil, maxUntil);
+    const rawSlot = parsed?.breakerSlot;
+    const breakerSlot =
+      typeof rawSlot === "number" &&
+      Number.isInteger(rawSlot) &&
+      rawSlot >= 0 &&
+      rawSlot < CAR_SLOTS.length
+        ? rawSlot
+        : null;
+    return { brokenUntil: clampedUntil, breakerSlot };
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredGateBreak(
+  brokenUntil: number,
+  breakerSlot: number | null,
+): void {
+  try {
+    if (typeof window === "undefined" || !window.localStorage) return;
+    window.localStorage.setItem(
+      GATE_BREAK_STORAGE_KEY,
+      JSON.stringify({ brokenUntil, breakerSlot }),
+    );
+  } catch {
+    // Ignore storage errors (private mode / disabled storage)
+  }
+}
+
+function clearStoredGateBreak(): void {
+  try {
+    if (typeof window === "undefined" || !window.localStorage) return;
+    window.localStorage.removeItem(GATE_BREAK_STORAGE_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 function getShortcutCredentials(): { email: string; password: string } | null {
   const email = import.meta.env.VITE_DEMO_ADMIN_EMAIL?.trim() ?? "";
@@ -520,9 +580,10 @@ function DriveLoginCanvas({
     let boosting = false;
     let lastUiCollected = -1;
     let lastUiPhase: BoostPhase | null = null;
-    let gateBrokenUntil = 0;
-    let gateBreakerSlot: number | null = null;
-    let gateBreakWasActive = false;
+    const storedBreak = readStoredGateBreak(Date.now());
+    let gateBrokenUntil = storedBreak?.brokenUntil ?? 0;
+    let gateBreakerSlot: number | null = storedBreak?.breakerSlot ?? null;
+    let gateBreakWasActive = storedBreak !== null;
     let gateSmashGraceUntil = 0;
     let lastGateSecShown = -1;
     let cones: Cone[] = [];
@@ -845,6 +906,7 @@ function DriveLoginCanvas({
         gateBrokenUntil = event.brokenUntil;
         gateBreakerSlot = event.slot;
         gateBreakWasActive = true;
+        writeStoredGateBreak(gateBrokenUntil, gateBreakerSlot);
         syncGateTimerUi(wallNow);
         if (!wasAlreadyBroken) {
           const spec = getCarSlot(event.slot);
@@ -1129,6 +1191,7 @@ function DriveLoginCanvas({
       gateBrokenUntil = wallNow + GATE_BROKEN_DURATION_MS;
       gateBreakerSlot = mySlot;
       gateBreakWasActive = true;
+      writeStoredGateBreak(gateBrokenUntil, gateBreakerSlot);
       gateSmashGraceUntil = performance.now() + 700;
       boosting = false;
       boostReady = false;
@@ -1163,6 +1226,7 @@ function DriveLoginCanvas({
         gateBrokenUntil = 0;
         gateBreakerSlot = null;
         gateSmashGraceUntil = 0;
+        clearStoredGateBreak();
         respawnBoosters();
         if (gate === "closed" && !done) {
           beep(160, 0.14, 0.04);
