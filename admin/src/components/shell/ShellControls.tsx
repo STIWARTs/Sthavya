@@ -1,5 +1,14 @@
 import { useEffect, useRef, useState } from "react";
-import { Bell, LogOut, Search, UserRound } from "lucide-react";
+import {
+  Bell,
+  Check,
+  LogOut,
+  PanelLeft,
+  PanelTop,
+  Search,
+  UserRound,
+} from "lucide-react";
+import type { AdminLayout } from "../../utils/adminLayout";
 
 export function SearchButton({
   onClick,
@@ -146,12 +155,18 @@ export function ProfileMenu({
   showName = true,
   direction = "up",
   align = "left",
+  layout,
+  onLayoutChange,
+  showLayoutOption = true,
 }: {
   isLive: boolean;
   onSignOut?: () => void;
   showName?: boolean;
   direction?: "up" | "down";
   align?: "left" | "right";
+  layout?: AdminLayout;
+  onLayoutChange?: (layout: AdminLayout) => void;
+  showLayoutOption?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -219,6 +234,49 @@ export function ProfileMenu({
               {isLive ? "Live workspace" : "Demo workspace"}
             </p>
           </div>
+          {showLayoutOption && layout && onLayoutChange && (
+            <>
+              <div className="my-1 border-t border-border" />
+              <div className="hidden min-[900px]:block">
+                <p className="px-2.5 pt-1.5 pb-1 text-[12px] font-medium text-muted-foreground">
+                  Layout
+                </p>
+                <div role="radiogroup" aria-label="Workspace layout" className="space-y-0.5">
+                  {(
+                    [
+                      { id: "sidebar", label: "Sidebar", icon: PanelLeft },
+                      { id: "topbar", label: "Top bar", icon: PanelTop },
+                    ] as const
+                  ).map((opt) => {
+                    const Icon = opt.icon;
+                    const checked = layout === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={checked}
+                        onClick={() => onLayoutChange(opt.id)}
+                        className={`flex h-9 w-full items-center justify-between gap-2 rounded-[8px] px-2.5 text-left text-[13px] font-medium transition-colors ${
+                          checked
+                            ? "bg-primary-soft text-primary"
+                            : "text-foreground hover:bg-accent"
+                        }`}
+                      >
+                        <span className="flex items-center gap-2">
+                          <Icon className="h-[16px] w-[16px]" strokeWidth={1.75} />
+                          {opt.label}
+                        </span>
+                        {checked && (
+                          <Check className="h-3.5 w-3.5 shrink-0" strokeWidth={2.2} />
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </>
+          )}
           {onSignOut && (
             <>
               <div className="my-1 border-t border-border" />
