@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/STIWARTs/Sthavya/releases/tag/v1.4.3"><img src="https://img.shields.io/badge/release-v1.4.3-0B1A33?style=flat-square" alt="Release v1.4.3" /></a>
+  <a href="https://github.com/STIWARTs/Sthavya/releases/tag/v1.4.4"><img src="https://img.shields.io/badge/release-v1.4.4-0B1A33?style=flat-square" alt="Release v1.4.4" /></a>
   <img src="https://img.shields.io/badge/mobile-Flutter%20%7C%20Dart%203.14+-02569B?style=flat-square" alt="Flutter" />
   <img src="https://img.shields.io/badge/admin-React%2019%20%7C%20TS%20%7C%20Vite%206-1D5FE0?style=flat-square" alt="Admin" />
   <img src="https://img.shields.io/badge/backend-PostgreSQL%2017%20%2B%20PostGIS%20%7C%20Deno-3ECF8E?style=flat-square" alt="Supabase" />
@@ -178,7 +178,7 @@ Free OSM routing engines (**OSRM**, **FOSSGIS `routing.openstreetmap.de`**, and 
 
 ## Client Architectures
 
-### Mobile App (`mobile/`, Flutter Android `1.4.3+7`)
+### Mobile App (`mobile/`, Flutter Android `1.4.4+7`)
 
 Feature-first MVVM with strict separation of concerns (`domain/` → `data/` → `presentation/`):
 - **State management:** `ChangeNotifier` view models with constructor-injected repository interfaces (`AuthRepository`, `DiscoveryRepository`, `BookingRepository`, `ListingDraftRepository`, `OwnerOperationsRepository`), keeping all I/O out of widgets.
@@ -274,7 +274,7 @@ See [`docs/API_CONTRACT.md`](docs/API_CONTRACT.md) for complete request/response
 │   ├── src/data/demoRecords.ts   # Deterministic offline DEMO adapter dataset
 │   ├── src/api.ts                # Live Edge API client + offline fallback factory
 │   └── src/ReviewQueuePage.test.tsx
-├── mobile/                       # Flutter Android app (v1.4.3+7)
+├── mobile/                       # Flutter Android app (v1.4.4+7)
 │   ├── assets/avatars/           # 10 cartoon avatars (avatar_01..10 in PNG & SVG)
 │   ├── assets/fonts/             # Bundled Barlow Semi Condensed & Hind (Devanagari-ready)
 │   ├── assets/intro/             # sthavya_intro.mp4 splash video (+ sthavya_intro.gif)
@@ -340,7 +340,7 @@ flutter build apk --release \
 ```
 
 > [!TIP]
-> Pre-built standalone cloud APKs are published under [**GitHub Releases**](https://github.com/STIWARTs/Sthavya/releases/latest) (latest: **`STHAVYA v1.4.3`**). On Linux workstations with Android Emulator `36.1.9.0` + NVIDIA driver `620.73` (where `-gpu host` can segfault with exit code `139`), pass `-gpu swiftshader_indirect -memory 2048 -cores 2 -no-snapshot-load` for stability, or deploy directly to a physical Android device.
+> Pre-built standalone cloud APKs are published under [**GitHub Releases**](https://github.com/STIWARTs/Sthavya/releases/latest) (latest: **`STHAVYA v1.4.4`**). On Linux workstations with Android Emulator `36.1.9.0` + NVIDIA driver `620.73` (where `-gpu host` can segfault with exit code `139`), pass `-gpu swiftshader_indirect -memory 2048 -cores 2 -no-snapshot-load` for stability, or deploy directly to a physical Android device.
 
 ### 3. Pushing Database Migrations to Cloud
 
@@ -400,7 +400,7 @@ npm run build
 
 ## Screenshots
 
-> **Note:** These screenshots are from an earlier version of STHAVYA. The app is actively updated with new UI, 3D extruded car navigation, cartoon avatars, refined owner driver details, and read-only approved admin reviews—please install the [**latest release APK (`v1.4.3`)**](https://github.com/STIWARTs/Sthavya/releases/latest) or run the app directly to see the current interface.
+> **Note:** These screenshots are from an earlier version of STHAVYA. The app is actively updated with new UI, 3D extruded car navigation, cartoon avatars, refined owner driver details, and read-only approved admin reviews—please install the [**latest release APK (`v1.4.4`)**](https://github.com/STIWARTs/Sthavya/releases/latest) or run the app directly to see the current interface.
 
 ### Driver App
 
