@@ -11,10 +11,12 @@ export function ThemePicker({
   value,
   onChange,
   compact = false,
+  placement = "right",
 }: {
   value: AdminThemeChoice;
   onChange: (choice: AdminThemeChoice) => void;
   compact?: boolean;
+  placement?: "right" | "bottom-end";
 }) {
   const [open, setOpen] = useState(false);
   const [focusedIndex, setFocusedIndex] = useState(() =>
@@ -134,7 +136,11 @@ export function ThemePicker({
         <div
           role="dialog"
           aria-label="Choose theme"
-          className="shadow-float absolute bottom-0 left-full z-50 ml-2 w-[312px] rounded-[12px] border border-border bg-popover p-3 text-popover-foreground"
+          className={`shadow-float absolute z-50 w-[312px] rounded-[12px] border border-border bg-popover p-3 text-popover-foreground ${
+            placement === "bottom-end"
+              ? "top-full right-0 mt-2"
+              : "bottom-0 left-full ml-2"
+          }`}
         >
           <p className="mb-2.5 text-[13px] font-semibold text-foreground">
             Theme
