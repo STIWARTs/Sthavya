@@ -1,0 +1,350 @@
+/* STHAVYA Admin themes (scoped strictly to data-ui="admin").
+   The sign-in page renders without data-ui="admin" and is unaffected. */
+
+@theme inline {
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-muted: var(--sidebar-muted);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+}
+
+/* Petrol: Calm default for daily work */
+:root[data-ui="admin"][data-theme="petrol"] {
+  color-scheme: light;
+  --background: #F4F7F7;
+  --card: #FFFFFF;
+  --foreground: #102326;
+  --muted: #E9EFEF;
+  --muted-foreground: #4F6367;
+  --border: #D8E2E3;
+  --input: #7C9094;
+  --primary: #0F5F6E;
+  --primary-foreground: #FFFFFF;
+  --primary-hover: #0B4B57;
+  --primary-soft: #E0F1F3;
+  --signal: #F5B301;
+  --signal-foreground: #102326;
+  --sidebar: #FFFFFF;
+  --sidebar-foreground: #102326;
+  --sidebar-muted: #4F6367;
+  --sidebar-accent: #E0F1F3;
+  --sidebar-accent-foreground: #0F5F6E;
+  --sidebar-border: #D8E2E3;
+  --success: #17703F;
+  --success-bg: #E3F4E9;
+  --warning: #855000;
+  --warning-bg: #FFF0CC;
+  --danger: #B42318;
+  --danger-bg: #FDE8E6;
+  --neutral: #4B5C60;
+  --neutral-bg: #EBF0F1;
+  --destructive: #B42318;
+  --destructive-foreground: #FFFFFF;
+  --card-foreground: #102326;
+  --popover: #FFFFFF;
+  --popover-foreground: #102326;
+  --secondary: #E9EFEF;
+  --secondary-foreground: #102326;
+  --accent: #E9EFEF;
+  --accent-foreground: #102326;
+  --ring: #0F5F6E;
+  --logo-filter: none;
+}
+
+/* Gateway: Navy and yellow, matches the sign-in page */
+:root[data-ui="admin"][data-theme="gateway"] {
+  color-scheme: light;
+  --background: #F3F5FA;
+  --card: #FFFFFF;
+  --foreground: #0E1A45;
+  --muted: #E9ECF5;
+  --muted-foreground: #515B7D;
+  --border: #DBDFEC;
+  --input: #7F87A6;
+  --primary: #1F2F7A;
+  --primary-foreground: #FFFFFF;
+  --primary-hover: #17245E;
+  --primary-soft: #E6E9F8;
+  --signal: #F5B800;
+  --signal-foreground: #0E1A45;
+  --sidebar: #0E1A45;
+  --sidebar-foreground: #EEF1FF;
+  --sidebar-muted: #A9B2D9;
+  --sidebar-accent: #F5B800;
+  --sidebar-accent-foreground: #0E1A45;
+  --sidebar-border: #23306A;
+  --success: #17703F;
+  --success-bg: #E3F4E9;
+  --warning: #855000;
+  --warning-bg: #FFF0CC;
+  --danger: #B42318;
+  --danger-bg: #FDE8E6;
+  --neutral: #4B5C60;
+  --neutral-bg: #EBF0F1;
+  --destructive: #B42318;
+  --destructive-foreground: #FFFFFF;
+  --card-foreground: #0E1A45;
+  --popover: #FFFFFF;
+  --popover-foreground: #0E1A45;
+  --secondary: #E9ECF5;
+  --secondary-foreground: #0E1A45;
+  --accent: #E9ECF5;
+  --accent-foreground: #0E1A45;
+  --ring: #1F2F7A;
+  --logo-filter: brightness(0) invert(1);
+}
+
+/* Monsoon: Deep leaf green, easy on the eyes */
+:root[data-ui="admin"][data-theme="monsoon"] {
+  color-scheme: light;
+  --background: #F3F7F2;
+  --card: #FFFFFF;
+  --foreground: #14251A;
+  --muted: #E7EEE5;
+  --muted-foreground: #516355;
+  --border: #D6E0D4;
+  --input: #788C7C;
+  --primary: #256B3A;
+  --primary-foreground: #FFFFFF;
+  --primary-hover: #1C542D;
+  --primary-soft: #E1F0E3;
+  --signal: #F2A900;
+  --signal-foreground: #14251A;
+  --sidebar: #123524;
+  --sidebar-foreground: #EAF5EC;
+  --sidebar-muted: #A5C4AE;
+  --sidebar-accent: #24573A;
+  --sidebar-accent-foreground: #FFFFFF;
+  --sidebar-border: #1F4A33;
+  --success: #17703F;
+  --success-bg: #E3F4E9;
+  --warning: #855000;
+  --warning-bg: #FFF0CC;
+  --danger: #B42318;
+  --danger-bg: #FDE8E6;
+  --neutral: #4B5C60;
+  --neutral-bg: #EBF0F1;
+  --destructive: #B42318;
+  --destructive-foreground: #FFFFFF;
+  --card-foreground: #14251A;
+  --popover: #FFFFFF;
+  --popover-foreground: #14251A;
+  --secondary: #E7EEE5;
+  --secondary-foreground: #14251A;
+  --accent: #E7EEE5;
+  --accent-foreground: #14251A;
+  --ring: #256B3A;
+  --logo-filter: brightness(0) invert(1);
+}
+
+/* Jamun: Rich plum with marigold */
+:root[data-ui="admin"][data-theme="jamun"] {
+  color-scheme: light;
+  --background: #F8F5F9;
+  --card: #FFFFFF;
+  --foreground: #241329;
+  --muted: #F0EAF2;
+  --muted-foreground: #65546B;
+  --border: #E3D9E6;
+  --input: #8F7D95;
+  --primary: #6B2D7B;
+  --primary-foreground: #FFFFFF;
+  --primary-hover: #54215F;
+  --primary-soft: #F1E4F4;
+  --signal: #F2A900;
+  --signal-foreground: #241329;
+  --sidebar: #2A1231;
+  --sidebar-foreground: #F6EAF8;
+  --sidebar-muted: #BFA6C6;
+  --sidebar-accent: #4A2355;
+  --sidebar-accent-foreground: #FFFFFF;
+  --sidebar-border: #3D1D47;
+  --success: #17703F;
+  --success-bg: #E3F4E9;
+  --warning: #855000;
+  --warning-bg: #FFF0CC;
+  --danger: #B42318;
+  --danger-bg: #FDE8E6;
+  --neutral: #4B5C60;
+  --neutral-bg: #EBF0F1;
+  --destructive: #B42318;
+  --destructive-foreground: #FFFFFF;
+  --card-foreground: #241329;
+  --popover: #FFFFFF;
+  --popover-foreground: #241329;
+  --secondary: #F0EAF2;
+  --secondary-foreground: #241329;
+  --accent: #F0EAF2;
+  --accent-foreground: #241329;
+  --ring: #6B2D7B;
+  --logo-filter: brightness(0) invert(1);
+}
+
+/* Midnight Garage: Cool dark for night shifts */
+:root[data-ui="admin"][data-theme="midnight"] {
+  color-scheme: dark;
+  --background: #0C1214;
+  --card: #141D20;
+  --foreground: #E7F0F1;
+  --muted: #1D292D;
+  --muted-foreground: #9DB1B5;
+  --border: #27373C;
+  --input: #637A80;
+  --primary: #62C6D6;
+  --primary-foreground: #052A31;
+  --primary-hover: #85D5E1;
+  --primary-soft: #12363E;
+  --signal: #F5B301;
+  --signal-foreground: #102326;
+  --sidebar: #0A0F11;
+  --sidebar-foreground: #E7F0F1;
+  --sidebar-muted: #8FA4A9;
+  --sidebar-accent: #12363E;
+  --sidebar-accent-foreground: #8BE0EE;
+  --sidebar-border: #1C292D;
+  --success: #72D49B;
+  --success-bg: #11301F;
+  --warning: #F3C55C;
+  --warning-bg: #33270B;
+  --danger: #FF9C91;
+  --danger-bg: #3B1815;
+  --neutral: #B3C2C5;
+  --neutral-bg: #223235;
+  --destructive: #FF9C91;
+  --destructive-foreground: #3B1815;
+  --card-foreground: #E7F0F1;
+  --popover: #141D20;
+  --popover-foreground: #E7F0F1;
+  --secondary: #1D292D;
+  --secondary-foreground: #E7F0F1;
+  --accent: #1D292D;
+  --accent-foreground: #E7F0F1;
+  --ring: #62C6D6;
+  --logo-filter: brightness(0) invert(1);
+}
+
+/* Dhokra: Warm brass, after Bastar metal craft */
+:root[data-ui="admin"][data-theme="dhokra"] {
+  color-scheme: dark;
+  --background: #15110D;
+  --card: #1F1A14;
+  --foreground: #F3EBDD;
+  --muted: #2A231B;
+  --muted-foreground: #BBAD97;
+  --border: #3A3126;
+  --input: #857661;
+  --primary: #D9A441;
+  --primary-foreground: #1E1405;
+  --primary-hover: #E8BA62;
+  --primary-soft: #3A2C12;
+  --signal: #FF8A5B;
+  --signal-foreground: #1E1405;
+  --sidebar: #100D09;
+  --sidebar-foreground: #F3EBDD;
+  --sidebar-muted: #A99A83;
+  --sidebar-accent: #3A2C12;
+  --sidebar-accent-foreground: #F0C46B;
+  --sidebar-border: #2A231B;
+  --success: #72D49B;
+  --success-bg: #11301F;
+  --warning: #F3C55C;
+  --warning-bg: #33270B;
+  --danger: #FF9C91;
+  --danger-bg: #3B1815;
+  --neutral: #B3C2C5;
+  --neutral-bg: #223235;
+  --destructive: #FF9C91;
+  --destructive-foreground: #3B1815;
+  --card-foreground: #F3EBDD;
+  --popover: #1F1A14;
+  --popover-foreground: #F3EBDD;
+  --secondary: #2A231B;
+  --secondary-foreground: #F3EBDD;
+  --accent: #2A231B;
+  --accent-foreground: #F3EBDD;
+  --ring: #D9A441;
+  --logo-filter: brightness(0) invert(1);
+}
+
+/* High contrast: Maximum readability */
+:root[data-ui="admin"][data-theme="contrast"] {
+  color-scheme: light;
+  --background: #FFFFFF;
+  --card: #FFFFFF;
+  --foreground: #000000;
+  --muted: #F0F0F0;
+  --muted-foreground: #333333;
+  --border: #595959;
+  --input: #333333;
+  --primary: #0039A6;
+  --primary-foreground: #FFFFFF;
+  --primary-hover: #002A7A;
+  --primary-soft: #E3EBFF;
+  --signal: #FFC400;
+  --signal-foreground: #000000;
+  --sidebar: #000000;
+  --sidebar-foreground: #FFFFFF;
+  --sidebar-muted: #D0D0D0;
+  --sidebar-accent: #FFC400;
+  --sidebar-accent-foreground: #000000;
+  --sidebar-border: #000000;
+  --success: #17703F;
+  --success-bg: #E3F4E9;
+  --warning: #855000;
+  --warning-bg: #FFF0CC;
+  --danger: #B42318;
+  --danger-bg: #FDE8E6;
+  --neutral: #4B5C60;
+  --neutral-bg: #EBF0F1;
+  --destructive: #B42318;
+  --destructive-foreground: #FFFFFF;
+  --card-foreground: #000000;
+  --popover: #FFFFFF;
+  --popover-foreground: #000000;
+  --secondary: #F0F0F0;
+  --secondary-foreground: #000000;
+  --accent: #F0F0F0;
+  --accent-foreground: #000000;
+  --ring: #0039A6;
+  --logo-filter: brightness(0) invert(1);
+}
+
+/* Shared alias mappings & typography inside signed-in admin */
+:root[data-ui="admin"] {
+  --radius: 0.625rem;
+  --canvas: var(--background);
+  --surface: var(--card);
+  --surface-raised: var(--card);
+  --ground: var(--background);
+  --ink-900: var(--foreground);
+  --ink-700: var(--muted-foreground);
+  --ink-500: var(--muted-foreground);
+  --line: var(--border);
+  --line-strong: var(--input);
+  --control-border: var(--input);
+  --blue-700: var(--primary-hover);
+  --blue-600: var(--primary);
+  --blue-50: var(--primary-soft);
+  --route: var(--primary);
+  --pending-bg: var(--warning-bg);
+  --pending-fg: var(--warning);
+  --success-fg: var(--success);
+  --danger-fg: var(--danger);
+  --neutral-fg: var(--neutral);
+  --suspended-bg: var(--neutral-bg);
+  --suspended-fg: var(--neutral);
+  --marking: var(--signal);
+  --rail: var(--sidebar);
+  --rail-muted: var(--sidebar-muted);
+  --font-heading: "Bricolage Grotesque Variable", system-ui, sans-serif;
+  --font-sans: "Figtree Variable", system-ui, sans-serif;
+}
+
+/* View Transitions API circle reveal */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}

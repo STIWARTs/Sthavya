@@ -1267,6 +1267,7 @@ export function ReviewQueuePage({
                     latitude={selected.latitude}
                     longitude={selected.longitude}
                     locality={selected.locality}
+                    listing={selected}
                   />
                 </div>
                 <div id="section-bay">
@@ -1617,7 +1618,7 @@ export function ReviewQueuePage({
             onClick={() => setShortcutsOpen(false)}
             aria-hidden="true"
           />
-          <div className="relative z-10 w-full max-w-sm rounded-[12px] border border-border bg-popover p-5 text-popover-foreground shadow-[0_16px_40px_rgba(16,35,38,0.16)]">
+          <div className="shadow-float relative z-10 w-full max-w-sm rounded-[12px] border border-border bg-popover p-5 text-popover-foreground">
             <div className="mb-3 flex items-center justify-between">
               <h2 className="font-heading text-[16px] font-bold">
                 Keyboard shortcuts

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
   Bell,
@@ -9,11 +9,9 @@ import {
   LogOut,
   MapPin,
   Menu,
-  Moon,
   PanelLeftClose,
   PanelLeftOpen,
   Search,
-  Sun,
   UserRound,
   Users,
   X,
@@ -30,7 +28,16 @@ import { OverviewPage } from "./components/OverviewPage";
 import { OwnersPage } from "./components/OwnersPage";
 import { ReportsPage } from "./components/ReportsPage";
 import { ReviewQueuePage } from "./components/ReviewQueuePage";
+import { ThemePicker } from "./components/ThemePicker";
+import "./components/winter/sthavya-winter.js";
 import { ActivityPage } from "./features/demo/ActivityPage";
+import {
+  isDarkAdminTheme,
+  readStoredAdminTheme,
+  resolveAdminTheme,
+  writeStoredAdminTheme,
+  type AdminThemeChoice,
+} from "./utils/adminTheme";
 import {
   initialDemoBookings,
   initialDemoReports,
@@ -198,18 +205,44 @@ function AdminConsole({
   const [active, setActive] = useState<NavItem>("overview");
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [isDark, setIsDark] = useState(false);
+  const [themeChoice, setThemeChoice] = useState<AdminThemeChoice>(() =>
+    readStoredAdminTheme(),
+  );
+  const [systemPrefersDark, setSystemPrefersDark] = useState(() =>
+    typeof window !== "undefined" && typeof window.matchMedia === "function"
+      ? window.matchMedia("(prefers-color-scheme: dark)").matches
+      : false,
+  );
 
   useEffect(() => {
-    document.documentElement.dataset.ui = "admin";
-    return () => {
-      delete document.documentElement.dataset.ui;
-    };
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+      return;
+    }
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    const onChange = (e: MediaQueryListEvent) => setSystemPrefersDark(e.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
   }, []);
 
-  useEffect(() => {
-    document.documentElement.classList.toggle("dark", isDark);
-  }, [isDark]);
+  const resolvedTheme = resolveAdminTheme(themeChoice, systemPrefersDark);
+  const isDarkTheme = isDarkAdminTheme(resolvedTheme);
+
+  const handleThemeChange = useCallback((next: AdminThemeChoice) => {
+    setThemeChoice(next);
+    writeStoredAdminTheme(next);
+  }, []);
+
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    root.dataset.ui = "admin";
+    root.dataset.theme = resolvedTheme;
+    root.classList.toggle("dark", isDarkTheme);
+    return () => {
+      delete root.dataset.ui;
+      delete root.dataset.theme;
+      root.classList.remove("dark");
+    };
+  }, [resolvedTheme, isDarkTheme]);
 
   const [listings, setListings] = useState<AdminListing[]>([]);
   const [loadingListings, setLoadingListings] = useState(true);
@@ -344,7 +377,7 @@ function AdminConsole({
         {navGroups.map((group) => (
           <div key={group.label} className={isExpanded ? "space-y-1" : "flex flex-col items-center gap-1"}>
             {isExpanded && (
-              <p className="px-3 pb-1 text-[12px] font-medium text-muted-foreground">
+              <p className="px-3 pb-1 text-[12px] font-medium text-sidebar-muted">
                 {group.label}
               </p>
             )}
@@ -374,8 +407,8 @@ function AdminConsole({
                       : "h-10 w-10 justify-center"
                   } ${
                     isActive
-                      ? "bg-primary-soft text-primary"
-                      : "text-foreground hover:bg-accent"
+                      ? "bg-sidebar-accent text-sidebar-accent-foreground"
+                      : "text-sidebar-foreground hover:bg-sidebar-accent/70 hover:text-sidebar-accent-foreground"
                   }`}
                 >
                   {isActive && (
@@ -383,7 +416,7 @@ function AdminConsole({
                       layoutId="sidebar-active-bar"
                       transition={{ duration: 0.2, ease: [0.2, 0, 0, 1] }}
                       aria-hidden="true"
-                      className="absolute top-1.5 bottom-1.5 left-0 w-[3px] rounded-full bg-primary"
+                      className="absolute top-1.5 bottom-1.5 left-0 w-[3px] rounded-full bg-sidebar-accent-foreground"
                     />
                   )}
                   <span className="flex min-w-0 items-center gap-2.5">
@@ -408,7 +441,17 @@ function AdminConsole({
         ))}
       </nav>
 
-      <div className={`mt-auto pt-3 border-t border-border ${isExpanded ? "w-full" : "flex justify-center"}`}>
+      <div
+        className={`mt-auto space-y-2 border-t border-sidebar-border pt-3 ${
+          isExpanded ? "w-full" : "flex flex-col items-center"
+        }`}
+      >
+        <sthavya-winter className={isExpanded ? "w-full" : "w-12"}></sthavya-winter>
+        <ThemePicker
+          value={themeChoice}
+          onChange={handleThemeChange}
+          compact={!isExpanded}
+        />
         <MobileAppCard compact={!isExpanded} />
       </div>
     </>
@@ -418,14 +461,14 @@ function AdminConsole({
     <MotionConfig reducedMotion="user">
       <div className="flex min-h-screen w-full flex-col bg-background text-foreground lg:flex-row">
         {/* Mobile header (<1024px) */}
-        <header className="flex h-14 items-center justify-between border-b border-border bg-card px-4 lg:hidden">
+        <header className="flex h-14 items-center justify-between border-b border-sidebar-border bg-sidebar px-4 text-sidebar-foreground lg:hidden">
           <div className="flex items-center gap-2.5">
             <img
               src="/Sthavya_Logo_Transparent.png"
               alt="STHAVYA"
               className="admin-sidebar-logo h-7 w-7 shrink-0 object-contain"
             />
-            <span className="font-heading text-base font-bold text-foreground">
+            <span className="font-heading text-base font-bold text-sidebar-foreground">
               STHAVYA
             </span>
           </div>
@@ -435,7 +478,7 @@ function AdminConsole({
               aria-label="Search (Ctrl K)"
               title="Search (Ctrl K)"
               onClick={() => setCommandOpen(true)}
-              className="inline-flex h-9 w-9 items-center justify-center rounded-[8px] border border-border bg-card text-foreground hover:bg-accent"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-[8px] border border-sidebar-border bg-sidebar text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
             >
               <Search className="h-[18px] w-[18px]" strokeWidth={1.75} />
             </button>
@@ -443,7 +486,7 @@ function AdminConsole({
               type="button"
               aria-label={mobileMenuOpen ? "Close menu" : "Open menu"}
               onClick={() => setMobileMenuOpen((v) => !v)}
-              className="inline-flex h-9 w-9 items-center justify-center rounded-[8px] border border-border bg-card text-foreground hover:bg-accent"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-[8px] border border-sidebar-border bg-sidebar text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
             >
               {mobileMenuOpen ? (
                 <X className="h-[18px] w-[18px]" strokeWidth={1.75} />
@@ -456,44 +499,32 @@ function AdminConsole({
 
         {/* Mobile menu drawer */}
         {mobileMenuOpen && (
-          <div className="flex flex-col gap-4 border-b border-border bg-card p-4 lg:hidden">
+          <div className="flex flex-col gap-4 border-b border-sidebar-border bg-sidebar p-4 text-sidebar-foreground lg:hidden">
             {navContent(true)}
-            <div className="flex flex-col gap-1 border-t border-border pt-3">
-              <button
-                type="button"
-                onClick={() => setIsDark((d) => !d)}
-                className="flex h-9 w-full items-center gap-2.5 rounded-[8px] px-3 text-sm font-medium text-foreground hover:bg-accent"
-              >
-                {isDark ? (
-                  <Sun className="h-[18px] w-[18px]" strokeWidth={1.75} />
-                ) : (
-                  <Moon className="h-[18px] w-[18px]" strokeWidth={1.75} />
-                )}
-                {isDark ? "Light mode" : "Dark mode"}
-              </button>
-              {onSignOut && (
+            {onSignOut && (
+              <div className="flex flex-col gap-1 border-t border-sidebar-border pt-3">
                 <button
                   type="button"
                   onClick={onSignOut}
-                  className="flex h-9 w-full items-center gap-2.5 rounded-[8px] px-3 text-sm font-medium text-destructive hover:bg-danger-bg"
+                  className="flex h-9 w-full items-center gap-2.5 rounded-[8px] px-3 text-sm font-medium text-danger hover:bg-danger-bg"
                 >
                   <LogOut className="h-[18px] w-[18px]" strokeWidth={1.75} />
                   Sign out
                 </button>
-              )}
-            </div>
+              </div>
+            )}
           </div>
         )}
 
         {/* Desktop Sidebar (>=1024px) */}
         <aside
-          className={`sticky top-0 hidden h-screen shrink-0 flex-col border-r border-border bg-card transition-[width] duration-150 lg:flex ${
+          className={`admin-sidebar sticky top-0 hidden h-screen shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground transition-[width] duration-150 lg:flex ${
             sidebarOpen ? "w-[240px] p-3" : "w-[72px] items-center px-2 py-3"
           }`}
         >
           <div
             className={`mb-4 flex h-10 items-center ${
-              sidebarOpen ? "w-full justify-between px-2" : "flex-col gap-2 h-auto"
+              sidebarOpen ? "w-full justify-between px-2" : "h-auto flex-col gap-2"
             }`}
           >
             <div className="flex min-w-0 items-center gap-2.5">
@@ -503,7 +534,7 @@ function AdminConsole({
                 className="admin-sidebar-logo h-7 w-7 shrink-0 object-contain"
               />
               {sidebarOpen && (
-                <span className="truncate font-heading text-[16px] font-bold tracking-tight text-foreground">
+                <span className="truncate font-heading text-[16px] font-bold tracking-tight text-sidebar-foreground">
                   STHAVYA
                 </span>
               )}
@@ -513,7 +544,7 @@ function AdminConsole({
               aria-label={sidebarOpen ? "Collapse sidebar" : "Expand sidebar"}
               title={sidebarOpen ? "Collapse sidebar" : "Expand sidebar"}
               onClick={() => setSidebarOpen((open) => !open)}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-[8px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-[8px] text-sidebar-muted transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
             >
               {sidebarOpen ? (
                 <PanelLeftClose className="h-[18px] w-[18px]" strokeWidth={1.75} />
@@ -569,7 +600,7 @@ function AdminConsole({
                   )}
                 </button>
                 {bellOpen && (
-                  <div className="absolute right-0 mt-2 w-72 rounded-[12px] border border-border bg-popover p-3 text-popover-foreground shadow-[0_12px_32px_rgba(16,35,38,0.14)]">
+                  <div className="shadow-float absolute right-0 mt-2 w-72 rounded-[12px] border border-border bg-popover p-3 text-popover-foreground">
                     <div className="mb-2 flex items-center justify-between">
                       <span className="text-[13px] font-semibold">Alerts</span>
                       <span className="rounded-full bg-neutral-bg px-2 py-0.5 text-[12px] text-neutral">
@@ -604,20 +635,6 @@ function AdminConsole({
                 )}
               </div>
 
-              <button
-                type="button"
-                aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
-                title={isDark ? "Light mode" : "Dark mode"}
-                onClick={() => setIsDark((d) => !d)}
-                className="hidden h-9 w-9 items-center justify-center rounded-[8px] border border-border bg-card text-foreground transition-colors hover:bg-accent sm:inline-flex"
-              >
-                {isDark ? (
-                  <Sun className="h-[18px] w-[18px]" strokeWidth={1.75} />
-                ) : (
-                  <Moon className="h-[18px] w-[18px]" strokeWidth={1.75} />
-                )}
-              </button>
-
               <div className="relative" ref={profileRef}>
                 <button
                   type="button"
@@ -632,7 +649,7 @@ function AdminConsole({
                   <UserRound className="h-[18px] w-[18px]" strokeWidth={1.75} />
                 </button>
                 {profileOpen && (
-                  <div className="absolute right-0 mt-2 w-52 rounded-[12px] border border-border bg-popover p-1.5 text-popover-foreground shadow-[0_12px_32px_rgba(16,35,38,0.14)]">
+                  <div className="shadow-float absolute right-0 mt-2 w-52 rounded-[12px] border border-border bg-popover p-1.5 text-popover-foreground">
                     <div className="px-2.5 py-2">
                       <p className="text-[13px] font-semibold text-foreground">
                         Operator
@@ -641,34 +658,21 @@ function AdminConsole({
                         {isLive ? "Live workspace" : "Demo workspace"}
                       </p>
                     </div>
-                    <div className="my-1 border-t border-border" />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsDark((d) => !d);
-                        setProfileOpen(false);
-                      }}
-                      className="flex h-9 w-full items-center gap-2 rounded-[8px] px-2.5 text-left text-[13px] font-medium text-foreground hover:bg-accent"
-                    >
-                      {isDark ? (
-                        <Sun className="h-[16px] w-[16px]" strokeWidth={1.75} />
-                      ) : (
-                        <Moon className="h-[16px] w-[16px]" strokeWidth={1.75} />
-                      )}
-                      {isDark ? "Light mode" : "Dark mode"}
-                    </button>
                     {onSignOut && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setProfileOpen(false);
-                          onSignOut();
-                        }}
-                        className="flex h-9 w-full items-center gap-2 rounded-[8px] px-2.5 text-left text-[13px] font-medium text-destructive hover:bg-danger-bg"
-                      >
-                        <LogOut className="h-[16px] w-[16px]" strokeWidth={1.75} />
-                        Sign out
-                      </button>
+                      <>
+                        <div className="my-1 border-t border-border" />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setProfileOpen(false);
+                            onSignOut();
+                          }}
+                          className="flex h-9 w-full items-center gap-2 rounded-[8px] px-2.5 text-left text-[13px] font-medium text-destructive hover:bg-danger-bg"
+                        >
+                          <LogOut className="h-[16px] w-[16px]" strokeWidth={1.75} />
+                          Sign out
+                        </button>
+                      </>
                     )}
                   </div>
                 )}
@@ -678,7 +682,7 @@ function AdminConsole({
 
           <main
             className={`min-w-0 flex-1 ${
-              active === "queue"
+              active === "queue" || active === "map"
                 ? "flex flex-col p-0"
                 : "mx-auto w-full max-w-[1440px] p-4 sm:p-6"
             }`}
@@ -688,7 +692,11 @@ function AdminConsole({
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               transition={{ duration: 0.15, ease: [0.2, 0, 0, 1] }}
-              className={active === "queue" ? "flex min-h-0 flex-1 flex-col" : ""}
+              className={
+                active === "queue" || active === "map"
+                  ? "flex min-h-0 flex-1 flex-col"
+                  : ""
+              }
             >
               {active === "overview" && (
                 <OverviewPage
@@ -773,6 +781,7 @@ function AdminConsole({
             setQueueFilter("ALL");
             setActive("queue");
           }}
+          onSelectTheme={handleThemeChange}
         />
 
         <Toast
