@@ -454,3 +454,11 @@ npm run build
 2. Run the owning project's checks before opening a PR (`flutter analyze` + relevant `flutter test`; `npx tsc --noEmit` + `npx vitest run` + `npm run build`; `supabase test db` / `deno test`).
 3. Open a pull request targeting `main` with purpose, change summary, validation results (or documented limitations), and Mermaid diagrams for non-trivial flows.
 4. Merge via PR after checks pass; avoid rewriting shared history or pushing unreviewed feature code directly to `main`.
+
+---
+
+## License & Attribution
+
+This repository is licensed under the **[MIT License](LICENSE)** — Copyright (c) 2026 **Stiwart Stance Saxena**.
+
+Anyone who uses, forks, modifies, or redistributes this repository (or substantial portions of it) must retain the copyright and license notice in [LICENSE](LICENSE) and credit **Stiwart Stance Saxena** as the original author / contributor.
