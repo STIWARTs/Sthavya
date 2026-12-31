@@ -146,7 +146,7 @@ describe("App shell consistency", () => {
     expect(screen.getByText("BK-BBFF20E3")).toBeInTheDocument();
   });
 
-  it("renders the mobile app download row linking to latest GitHub release and theme toggle in profile menu", async () => {
+  it("renders the mobile app download row and sidebar theme picker with all 8 choices", async () => {
     const user = userEvent.setup();
     render(<App api={createDemoAdminApi()} />);
 
@@ -160,12 +160,19 @@ describe("App shell consistency", () => {
     expect(downloadLink).toHaveAttribute("target", "_blank");
     expect(downloadLink).toHaveAttribute("rel", "noopener noreferrer");
 
-    await user.click(
-      screen.getByRole("button", { name: "Operator profile menu" }),
-    );
-    expect(
-      screen.getByRole("button", { name: "Dark mode" }),
-    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Theme: Gateway/i }));
+    const radios = screen.getAllByRole("radio");
+    expect(radios).toHaveLength(8);
+    expect(document.documentElement.dataset.theme).toBe("gateway");
+    expect(document.documentElement.classList.contains("dark")).toBe(false);
+    await user.click(screen.getByRole("radio", { name: "Petrol" }));
+    expect(document.documentElement.dataset.theme).toBe("petrol");
+    expect(document.documentElement.classList.contains("dark")).toBe(false);
+    await user.click(screen.getByRole("radio", { name: "Midnight" }));
+    expect(document.documentElement.dataset.theme).toBe("midnight");
+    expect(document.documentElement.classList.contains("dark")).toBe(true);
+    // Reset back to default gateway for clean test state
+    await user.click(screen.getByRole("radio", { name: "Gateway" }));
 
     await user.click(screen.getByRole("button", { name: "Collapse sidebar" }));
     const compactLink = screen.getByRole("link", {

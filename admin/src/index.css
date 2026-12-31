@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./admin-themes.css";
 
 @font-face {
   font-family: "BarlowSemiCondensed";
@@ -197,104 +198,7 @@
   --font-body: "Figtree Variable", system-ui, sans-serif;
 }
 
-/* Scoped STHAVYA Admin redesign tokens (signed-in workspace only).
-   Sign-in page renders without data-ui="admin" so it stays unchanged. */
-:root[data-ui="admin"] {
-  --background: #f4f7f7;
-  --foreground: #102326;
-  --card: #ffffff;
-  --card-foreground: #102326;
-  --popover: #ffffff;
-  --popover-foreground: #102326;
-  --primary: #0f5f6e;
-  --primary-foreground: #ffffff;
-  --primary-hover: #0b4b57;
-  --primary-soft: #e0f1f3;
-  --secondary: #e9efef;
-  --secondary-foreground: #102326;
-  --muted: #e9efef;
-  --muted-foreground: #4f6367;
-  --accent: #e9efef;
-  --accent-foreground: #102326;
-  --signal: #f5b301;
-  --signal-foreground: #102326;
-  --destructive: #b42318;
-  --destructive-foreground: #ffffff;
-  --border: #d8e2e3;
-  --input: #7c9094;
-  --ring: #0f5f6e;
-  --success: #17703f;
-  --success-bg: #e3f4e9;
-  --warning: #855000;
-  --warning-bg: #fff0cc;
-  --danger: #b42318;
-  --danger-bg: #fde8e6;
-  --neutral: #4b5c60;
-  --neutral-bg: #ebf0f1;
-  --radius: 0.625rem;
-
-  /* Map existing component tokens inside signed-in admin */
-  --canvas: var(--background);
-  --surface: var(--card);
-  --surface-raised: var(--card);
-  --ground: var(--background);
-  --ink-900: var(--foreground);
-  --ink-700: var(--muted-foreground);
-  --ink-500: var(--muted-foreground);
-  --line: var(--border);
-  --line-strong: var(--input);
-  --control-border: var(--input);
-  --blue-700: var(--primary-hover);
-  --blue-600: var(--primary);
-  --blue-50: var(--primary-soft);
-  --route: var(--primary);
-  --pending-bg: var(--warning-bg);
-  --pending-fg: var(--warning);
-  --success-fg: var(--success);
-  --danger-fg: var(--danger);
-  --neutral-fg: var(--neutral);
-  --suspended-bg: var(--neutral-bg);
-  --suspended-fg: var(--neutral);
-  --marking: var(--signal);
-  --rail: var(--card);
-  --rail-muted: var(--muted-foreground);
-  --font-heading: "Bricolage Grotesque Variable", system-ui, sans-serif;
-  --font-sans: "Figtree Variable", system-ui, sans-serif;
-}
-
-:root[data-ui="admin"].dark {
-  --background: #0e1719;
-  --foreground: #e7f0f1;
-  --card: #162224;
-  --card-foreground: #e7f0f1;
-  --popover: #162224;
-  --popover-foreground: #e7f0f1;
-  --primary: #62c6d6;
-  --primary-foreground: #052a31;
-  --primary-hover: #85d5e1;
-  --primary-soft: #12363e;
-  --secondary: #1e2d30;
-  --secondary-foreground: #e7f0f1;
-  --muted: #1e2d30;
-  --muted-foreground: #9db1b5;
-  --accent: #1e2d30;
-  --accent-foreground: #e7f0f1;
-  --signal: #f5b301;
-  --signal-foreground: #102326;
-  --destructive: #ff9c91;
-  --destructive-foreground: #3b1815;
-  --border: #2a3c40;
-  --input: #64797e;
-  --ring: #62c6d6;
-  --success: #72d49b;
-  --success-bg: #11301f;
-  --warning: #f3c55c;
-  --warning-bg: #33270b;
-  --danger: #ff9c91;
-  --danger-bg: #3b1815;
-  --neutral: #b3c2c5;
-  --neutral-bg: #223235;
-}
+/* Theme tokens live in admin-themes.css (scoped strictly to data-ui="admin"). */
 
 @layer base {
   html {
@@ -393,19 +297,15 @@ table .tabular-nums {
 }
 
 :root[data-ui="admin"] .admin-sidebar {
-  background: var(--card);
-  color: var(--foreground);
-  border-right: 1px solid var(--border);
+  background: var(--sidebar);
+  color: var(--sidebar-foreground);
+  border-right: 1px solid var(--sidebar-border);
   box-shadow: none;
 }
 
 :root[data-ui="admin"] .admin-sidebar-logo {
-  filter: none;
+  filter: var(--logo-filter);
   opacity: 1;
-}
-
-:root[data-ui="admin"].dark .admin-sidebar-logo {
-  filter: brightness(0) invert(1);
 }
 
 :root[data-ui="admin"] .admin-sidebar::after {

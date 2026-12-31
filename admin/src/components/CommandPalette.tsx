@@ -6,11 +6,13 @@ import {
   Flag,
   House,
   MapPin,
+  Palette,
   Search,
   UserRound,
   Users,
 } from "lucide-react";
 import type { AdminListing, DemoBooking } from "../types";
+import { ADMIN_THEMES, type AdminThemeChoice } from "../utils/adminTheme";
 import { formatShortRef } from "../utils/format";
 
 export type NavItem =
@@ -24,7 +26,7 @@ export type NavItem =
 
 interface PaletteItem {
   id: string;
-  group: "Pages" | "Listings" | "Owners" | "Bookings";
+  group: "Pages" | "Themes" | "Listings" | "Owners" | "Bookings";
   label: string;
   subtitle?: string;
   icon: typeof House;
@@ -40,6 +42,7 @@ export function CommandPalette({
   onOpenListing,
   onOpenBooking,
   onOpenOwner,
+  onSelectTheme,
 }: {
   open: boolean;
   onClose: () => void;
@@ -49,6 +52,7 @@ export function CommandPalette({
   onOpenListing: (listingId: string) => void;
   onOpenBooking: (bookingId: string) => void;
   onOpenOwner: (ownerName: string) => void;
+  onSelectTheme?: (theme: AdminThemeChoice) => void;
 }) {
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
@@ -160,7 +164,24 @@ export function CommandPalette({
       onSelect: () => onOpenBooking(b.id),
     }));
 
-    const all = [...pages, ...listingItems, ...ownerItems, ...bookingItems];
+    const themeItems: PaletteItem[] = onSelectTheme
+      ? ADMIN_THEMES.map((theme) => ({
+          id: `theme-${theme.id}`,
+          group: "Themes",
+          label: `Theme: ${theme.label}`,
+          subtitle: theme.description,
+          icon: Palette,
+          onSelect: () => onSelectTheme(theme.id),
+        }))
+      : [];
+
+    const all = [
+      ...pages,
+      ...listingItems,
+      ...ownerItems,
+      ...bookingItems,
+      ...themeItems,
+    ];
     if (!q) return all.slice(0, 14);
     return all
       .filter(
@@ -170,7 +191,7 @@ export function CommandPalette({
           item.group.toLowerCase().includes(q),
       )
       .slice(0, 20);
-  }, [query, listings, bookings, onNavigate, onOpenListing, onOpenBooking, onOpenOwner]);
+  }, [query, listings, bookings, onNavigate, onOpenListing, onOpenBooking, onOpenOwner, onSelectTheme]);
 
   useEffect(() => {
     setActiveIndex(0);
@@ -210,7 +231,7 @@ export function CommandPalette({
         onClick={onClose}
         aria-hidden="true"
       />
-      <div className="relative z-10 w-full max-w-lg overflow-hidden rounded-[12px] border border-border bg-popover text-popover-foreground shadow-[0_16px_40px_rgba(16,35,38,0.16)]">
+      <div className="shadow-float relative z-10 w-full max-w-lg overflow-hidden rounded-[12px] border border-border bg-popover text-popover-foreground">
         <div className="flex items-center gap-2.5 border-b border-border px-3.5">
           <Search
             className="h-[18px] w-[18px] shrink-0 text-muted-foreground"
