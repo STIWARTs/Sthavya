@@ -111,10 +111,12 @@ describe("ReviewQueuePage", () => {
 });
 
 describe("BayPlan vehicle fit", () => {
-  it("evaluates 5.0m x 2.5m bay as fitting hatchback and sedan but not SUV", () => {
+  it("evaluates 5.0m x 2.5m bay using §11 dimensions and verdicts", () => {
     expect(evaluateVehicleFit("HATCHBACK", 5.0, 2.5)).toBe("Fits");
     expect(evaluateVehicleFit("SEDAN", 5.0, 2.5)).toBe("Fits");
-    expect(evaluateVehicleFit("SUV", 5.0, 2.5)).toBe("Tight or too big");
+    expect(evaluateVehicleFit("SUV", 5.0, 2.5)).toBe("Tight");
+    expect(evaluateVehicleFit("SUV", 4.0, 1.8)).toBe("Does not fit");
+    expect(evaluateVehicleFit("UNKNOWN", 5.0, 2.5)).toBe("Not enough data");
 
     render(
       <BayPlan
@@ -124,7 +126,7 @@ describe("BayPlan vehicle fit", () => {
       />,
     );
     expect(screen.getAllByText("Fits")).toHaveLength(2);
-    expect(screen.getByText("Tight or too big")).toBeInTheDocument();
+    expect(screen.getByText("Tight")).toBeInTheDocument();
   });
 });
 
