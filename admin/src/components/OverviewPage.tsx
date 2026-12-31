@@ -20,6 +20,7 @@ import {
   formatWaitDuration,
 } from "../utils/format";
 import { EmptyState } from "./EmptyState";
+import { CountUp } from "./CountUp";
 import { ErrorState, LoadingSkeleton } from "./FeedbackStates";
 import { StatusBadge } from "./StatusBadge";
 
@@ -159,7 +160,11 @@ export function OverviewPage({
                     isZero ? "text-muted-foreground" : "text-foreground"
                   }`}
                 >
-                  {loading ? "—" : metric.value}
+                  {loading ? (
+                    "—"
+                  ) : (
+                    <CountUp value={metric.value} sessionKey={`kpi-${metric.label}`} />
+                  )}
                 </span>
               </span>
               <Icon

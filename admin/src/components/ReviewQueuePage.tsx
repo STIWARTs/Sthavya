@@ -36,6 +36,7 @@ import {
   type FlagSectionId,
 } from "../utils/qualityFlags";
 import { readQueryParam, writeQueryParams } from "../utils/urlState";
+import { BarrierMoment, type BarrierMode } from "./BarrierMoment";
 import { BayPlan } from "./BayPlan";
 import { EmptyState } from "./EmptyState";
 import {
@@ -441,6 +442,7 @@ export function ReviewQueuePage({
   const [activeDoc, setActiveDoc] = useState<ListingDocument | null>(null);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [approveConfirmOpen, setApproveConfirmOpen] = useState(false);
+  const [barrierMode, setBarrierMode] = useState<BarrierMode | null>(null);
   const [confirmAction, setConfirmAction] = useState<
     "REJECT" | "SUSPEND" | null
   >(null);
@@ -739,6 +741,8 @@ export function ReviewQueuePage({
       setApproveConfirmOpen(false);
       setReason("");
       setChecks({});
+      setBarrierMode("approve");
+      window.setTimeout(() => setBarrierMode(null), 1600);
       onNotify?.("Listing approved");
       selectNextPending(selected.id);
     } catch (err) {
@@ -777,6 +781,10 @@ export function ReviewQueuePage({
       setReason("");
       setChecks({});
       setConfirmAction(null);
+      if (confirmAction === "REJECT") {
+        setBarrierMode("reject");
+        window.setTimeout(() => setBarrierMode(null), 1200);
+      }
       onNotify?.(
         confirmAction === "REJECT" ? "Listing rejected" : "Listing suspended",
       );
@@ -852,6 +860,14 @@ export function ReviewQueuePage({
                 <span className="text-[12px] tabular-nums opacity-80">
                   {tabCounts[tab.value]}
                 </span>
+                {isSelected && (
+                  <motion.span
+                    layoutId="queue-tab-indicator"
+                    transition={{ duration: 0.2, ease: [0.2, 0, 0, 1] }}
+                    aria-hidden="true"
+                    className="absolute right-2 bottom-0 left-2 h-[2px] rounded-full bg-primary"
+                  />
+                )}
               </button>
             );
           })}
@@ -893,20 +909,25 @@ export function ReviewQueuePage({
                 : "No listings match this filter."
             }
             action={
-              statusFilter !== "ALL" || effectiveQuery ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setHasUserPickedTab(true);
-                    setStatusFilter("ALL");
-                    if (onExternalQueryChange) onExternalQueryChange("");
-                    else setLocalQuery("");
-                  }}
-                  className="inline-flex h-9 items-center rounded-[8px] border border-border bg-card px-4 text-sm font-medium text-foreground hover:bg-accent"
-                >
-                  Show all submissions
-                </button>
-              ) : undefined
+              <div className="flex flex-col items-center gap-3">
+                {statusFilter === "PENDING" && !effectiveQuery && (
+                  <BarrierMoment mode="cleared" />
+                )}
+                {(statusFilter !== "ALL" || effectiveQuery) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setHasUserPickedTab(true);
+                      setStatusFilter("ALL");
+                      if (onExternalQueryChange) onExternalQueryChange("");
+                      else setLocalQuery("");
+                    }}
+                    className="inline-flex h-9 items-center rounded-[8px] border border-border bg-card px-4 text-sm font-medium text-foreground hover:bg-accent"
+                  >
+                    Show all submissions
+                  </button>
+                )}
+              </div>
             }
           />
         </div>
@@ -945,53 +966,60 @@ export function ReviewQueuePage({
             </div>
 
             <div className="min-h-0 flex-1 divide-y divide-border overflow-y-auto">
-              {filtered.map((item) => {
-                const isSelected = selected?.id === item.id;
-                const overdue =
-                  item.status === "PENDING" && isWaitingOver24h(item.created_at);
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    aria-current={isSelected ? "true" : undefined}
-                    onClick={() => selectListing(item.id)}
-                    className={`flex h-[72px] w-full items-center gap-3 px-3 text-left transition-colors ${
-                      isSelected
-                        ? "bay-brackets bg-primary-soft/60"
-                        : "hover:bg-accent"
-                    }`}
-                  >
-                    <SubmissionThumb photo={item.photos[0]} />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="truncate text-[14px] font-semibold leading-5 text-foreground">
-                          {item.title ?? "Untitled listing"}
-                        </span>
-                        <span className="shrink-0 text-[12px] font-semibold text-foreground tabular-nums">
-                          {item.hourly_rate_paise === null
-                            ? "—"
-                            : `${formatMoney(item.hourly_rate_paise)}/hr`}
-                        </span>
+              <AnimatePresence initial={false}>
+                {filtered.map((item) => {
+                  const isSelected = selected?.id === item.id;
+                  const overdue =
+                    item.status === "PENDING" && isWaitingOver24h(item.created_at);
+                  return (
+                    <motion.button
+                      key={item.id}
+                      type="button"
+                      layout
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      exit={{ opacity: 0, height: 0 }}
+                      transition={{ duration: 0.22, ease: [0.2, 0, 0, 1] }}
+                      aria-current={isSelected ? "true" : undefined}
+                      onClick={() => selectListing(item.id)}
+                      className={`flex h-[72px] w-full items-center gap-3 overflow-hidden px-3 text-left transition-colors ${
+                        isSelected
+                          ? "bay-brackets bg-primary-soft/60"
+                          : "hover:bg-accent"
+                      }`}
+                    >
+                      <SubmissionThumb photo={item.photos[0]} />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="truncate text-[14px] font-semibold leading-5 text-foreground">
+                            {item.title ?? "Untitled listing"}
+                          </span>
+                          <span className="shrink-0 text-[12px] font-semibold text-foreground tabular-nums">
+                            {item.hourly_rate_paise === null
+                              ? "—"
+                              : `${formatMoney(item.hourly_rate_paise)}/hr`}
+                          </span>
+                        </div>
+                        <div className="truncate text-[12px] text-muted-foreground">
+                          {item.locality ?? "Locality not set"}
+                        </div>
+                        <div className="mt-1 flex items-center justify-between gap-2">
+                          <StatusBadge status={item.status} />
+                          <span
+                            className={`text-[12px] tabular-nums ${
+                              overdue
+                                ? "font-semibold text-warning"
+                                : "text-muted-foreground"
+                            }`}
+                          >
+                            {formatWaitDuration(item.created_at)}
+                          </span>
+                        </div>
                       </div>
-                      <div className="truncate text-[12px] text-muted-foreground">
-                        {item.locality ?? "Locality not set"}
-                      </div>
-                      <div className="mt-1 flex items-center justify-between gap-2">
-                        <StatusBadge status={item.status} />
-                        <span
-                          className={`text-[12px] tabular-nums ${
-                            overdue
-                              ? "font-semibold text-warning"
-                              : "text-muted-foreground"
-                          }`}
-                        >
-                          {formatWaitDuration(item.created_at)}
-                        </span>
-                      </div>
-                    </div>
-                  </button>
-                );
-              })}
+                    </motion.button>
+                  );
+                })}
+              </AnimatePresence>
             </div>
           </section>
 
@@ -1272,6 +1300,8 @@ export function ReviewQueuePage({
                   {selected.owner_name ?? "Owner"}
                 </span>
               </div>
+
+              {barrierMode && <BarrierMoment mode={barrierMode} />}
 
               {selected.review_note && (
                 <div className="rounded-[8px] border border-line bg-ground p-3 text-xs text-ink-700">
