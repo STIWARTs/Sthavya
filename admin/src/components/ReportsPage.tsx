@@ -49,26 +49,15 @@ export function ReportsPage({
   }
 
   return (
-    <div className="ops-page reports-page mx-auto flex w-full max-w-[1440px] flex-col gap-6">
-      <header className="ops-page-header flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <p className="mb-1 text-[12px] font-semibold text-route">
-            Operator follow-up
-          </p>
-          <h1 className="font-heading text-2xl font-bold leading-8 text-ink-900">
-            Reports
-          </h1>
-          <p className="mt-1 text-sm text-ink-700">
-            Review listing reports and record operator resolution notes.
-          </p>
-        </div>
+    <div className="ops-page reports-page flex w-full flex-col gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <GlobalSearchInput
           value={query}
           onChange={setQuery}
           placeholder="Search reports by listing or summary"
           ariaLabel="Search reports"
         />
-      </header>
+      </div>
 
       {filtered.length === 0 ? (
         <EmptyState

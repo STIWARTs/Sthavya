@@ -154,31 +154,7 @@ export function OverviewPage({
   const recentBookings = bookings.slice(0, 5);
 
   return (
-    <div className="ops-page overview-page mx-auto flex w-full max-w-[1480px] flex-col gap-7">
-      <header className="ops-page-header flex flex-wrap items-end justify-between gap-5">
-        <div className="max-w-[620px]">
-          <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-route">
-            <span className="bay-line" aria-hidden="true" />
-            Raipur operations
-          </div>
-          <h1 className="font-heading text-[32px] font-bold leading-tight tracking-[-0.035em] text-ink-900 sm:text-[38px]">
-            Operations overview
-          </h1>
-          <p className="mt-2 max-w-[520px] text-[15px] leading-6 text-ink-700">
-            Review listings, track bookings, and resolve reports.
-          </p>
-        </div>
-        <div className="flex w-full flex-wrap items-center gap-3 sm:w-auto sm:justify-end">
-          <GlobalSearchInput
-            value={searchQuery}
-            onChange={onSearchChange}
-            onSubmit={onSearchSubmit}
-            placeholder="Search spaces, localities, refs"
-            ariaLabel="Search listings, localities, or refs"
-          />
-        </div>
-      </header>
-
+    <div className="ops-page overview-page flex w-full flex-col gap-6">
       {error && <ErrorState message={error} onRetry={onRetry} />}
 
       <section
