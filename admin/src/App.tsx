@@ -217,6 +217,14 @@ function AdminConsole({
   }, [loadListings]);
 
   const pendingCount = listings.filter((l) => l.status === "PENDING").length;
+  const activeLabel =
+    primaryNav.find((item) => item.id === active)?.label ?? "Overview";
+  const today = new Intl.DateTimeFormat("en-GB", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "Asia/Kolkata",
+  }).format(new Date());
 
   function openQueue(
     filter: ListingStatus | "ALL" = "ALL",
@@ -257,7 +265,7 @@ function AdminConsole({
   const navContent = (isExpanded: boolean) => (
     <>
       <nav
-        className={`flex-1 space-y-1 ${isExpanded ? "w-full" : "flex flex-col items-center"}`}
+        className={`admin-nav flex-1 space-y-1 ${isExpanded ? "w-full" : "flex flex-col items-center"}`}
         aria-label="Admin navigation"
       >
         {primaryNav.map((item) => {
@@ -273,14 +281,14 @@ function AdminConsole({
                 setActive(item.id);
                 setMobileMenuOpen(false);
               }}
-              className={`relative flex items-center rounded-[12px] text-[15px] font-medium transition ${
+              className={`admin-nav-item relative flex items-center rounded-[12px] text-[15px] font-medium transition ${
                 isExpanded
                   ? "h-10 w-full justify-between px-3"
                   : "h-10 w-10 justify-center"
               } ${
                 isActive
-                  ? "bg-blue-50 font-semibold text-ink-900"
-                  : "text-ink-700 hover:bg-ground hover:text-ink-900"
+                  ? "is-active font-semibold"
+                  : ""
               }`}
             >
               {isActive && isExpanded && (
@@ -294,7 +302,7 @@ function AdminConsole({
                 {isExpanded && <span>{item.label}</span>}
               </span>
               {isExpanded && item.id === "queue" && pendingCount > 0 && (
-                <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-[6px] bg-pending-bg px-1.5 text-xs font-semibold text-pending-fg tabular-nums">
+                <span className="admin-nav-count inline-flex h-5 min-w-5 items-center justify-center rounded-[6px] px-1.5 text-xs font-semibold tabular-nums">
                   {pendingCount}
                 </span>
               )}
@@ -310,7 +318,7 @@ function AdminConsole({
             <button
               type="button"
               onClick={() => setIsDark((d) => !d)}
-              className="flex h-9 w-full items-center gap-2 rounded-[12px] px-3 text-sm font-medium text-ink-700 hover:bg-ground hover:text-ink-900"
+              className="admin-sidebar-action flex h-9 w-full items-center gap-2 rounded-[12px] px-3 text-sm font-medium"
             >
               {isDark ? (
                 <Sun className="h-4 w-4" strokeWidth={1.75} />
@@ -323,7 +331,7 @@ function AdminConsole({
               <button
                 type="button"
                 onClick={onSignOut}
-                className="flex h-9 w-full items-center gap-2 rounded-[12px] px-3 text-sm font-medium text-danger-fg hover:bg-danger-bg"
+                className="admin-sidebar-signout flex h-9 w-full items-center gap-2 rounded-[12px] px-3 text-sm font-medium"
               >
                 <LogOut className="h-4 w-4" strokeWidth={1.75} />
                 Sign out
@@ -332,23 +340,36 @@ function AdminConsole({
           </div>
         </div>
       ) : (
-        <MobileAppCard compact />
+        <div className="mt-auto flex flex-col items-center gap-2">
+          <MobileAppCard compact />
+          {onSignOut && (
+            <button
+              type="button"
+              aria-label="Sign out"
+              title="Sign out"
+              onClick={onSignOut}
+              className="admin-sidebar-signout inline-flex h-10 w-10 items-center justify-center rounded-[8px]"
+            >
+              <LogOut className="h-4 w-4" strokeWidth={1.75} />
+            </button>
+          )}
+        </div>
       )}
     </>
   );
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="flex min-h-screen w-full flex-col bg-ground text-ink-900 lg:flex-row">
+      <div className="admin-shell flex min-h-screen w-full flex-col bg-ground text-ink-900 lg:flex-row">
         {/* Mobile header (<1024px) */}
-        <header className="flex items-center justify-between border-b border-line bg-surface px-4 py-3 lg:hidden">
+        <header className="admin-mobile-header flex items-center justify-between border-b border-line px-4 py-3 lg:hidden">
           <div className="flex items-center gap-2.5">
             <img
               src="/Sthavya_Logo_Transparent.png"
               alt="STHAVYA"
               className="h-7 w-7 shrink-0 object-contain"
             />
-            <span className="font-heading text-base font-bold text-ink-900">
+            <span className="font-heading text-base font-bold">
               STHAVYA
             </span>
           </div>
@@ -356,7 +377,7 @@ function AdminConsole({
             type="button"
             aria-label={mobileMenuOpen ? "Close menu" : "Open menu"}
             onClick={() => setMobileMenuOpen((v) => !v)}
-            className="inline-flex h-9 w-9 items-center justify-center rounded-[8px] border border-line bg-surface text-ink-900"
+            className="admin-mobile-menu inline-flex h-10 w-10 items-center justify-center rounded-[10px] border border-line"
           >
             {mobileMenuOpen ? (
               <X className="h-4 w-4" strokeWidth={1.75} />
@@ -368,14 +389,14 @@ function AdminConsole({
 
         {/* Mobile menu drawer */}
         {mobileMenuOpen && (
-          <div className="flex flex-col border-b border-line bg-surface p-4 lg:hidden">
+          <div className="admin-mobile-drawer flex flex-col border-b border-line p-4 lg:hidden">
             {navContent(true)}
           </div>
         )}
 
         {/* Desktop Sidebar (>=1024px) */}
         <aside
-          className={`sticky top-0 hidden h-screen shrink-0 flex-col border-r border-line bg-surface transition-[width] duration-150 lg:flex ${
+          className={`admin-sidebar sticky top-0 hidden h-screen shrink-0 flex-col border-r transition-[width] duration-150 lg:flex ${
             sidebarOpen ? "w-[240px] p-4" : "w-[64px] items-center px-2 py-4"
           }`}
         >
@@ -388,10 +409,10 @@ function AdminConsole({
               <img
                 src="/Sthavya_Logo_Transparent.png"
                 alt="STHAVYA"
-                className="h-7 w-7 shrink-0 object-contain"
+                className="admin-sidebar-logo h-7 w-7 shrink-0 object-contain"
               />
               {sidebarOpen && (
-                <span className="truncate font-heading text-base font-bold tracking-tight text-ink-900">
+                <span className="truncate font-heading text-base font-bold tracking-tight">
                   STHAVYA
                 </span>
               )}
@@ -401,7 +422,7 @@ function AdminConsole({
               aria-label={sidebarOpen ? "Collapse sidebar" : "Expand sidebar"}
               title={sidebarOpen ? "Collapse sidebar" : "Expand sidebar"}
               onClick={() => setSidebarOpen((open) => !open)}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-[8px] text-ink-500 transition hover:bg-ground hover:text-ink-900"
+              className="admin-sidebar-toggle inline-flex h-8 w-8 items-center justify-center rounded-[8px] transition"
             >
               {sidebarOpen ? (
                 <PanelLeftClose className="h-4 w-4" strokeWidth={1.75} />
@@ -415,7 +436,19 @@ function AdminConsole({
         </aside>
 
         {/* Main Canvas */}
-        <main className="min-w-0 flex-1 bg-ground p-4 sm:p-6 lg:p-8">
+        <main className="admin-main min-w-0 flex-1 p-4 sm:p-6 lg:px-9 lg:py-7">
+          <div className="admin-topbar mb-7 flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <p className="text-[13px] font-semibold text-ink-700">
+                Workspace <span className="mx-1.5 text-ink-500">/</span>
+                <span className="text-ink-900">{activeLabel}</span>
+              </p>
+              <p className="mt-1 text-xs text-ink-500">
+                Raipur pilot <span aria-hidden="true">·</span> {today}
+              </p>
+            </div>
+          </div>
+
           {active === "overview" && (
             <OverviewPage
               listings={listings}

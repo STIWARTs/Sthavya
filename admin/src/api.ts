@@ -75,7 +75,7 @@ export const demoAdminListings: AdminListing[] = [
   {
     id: "7a6c7340-e7b6-45f0-b6c1-d4a4f47a9e02",
     owner_id: "11111111-1111-4111-8111-111111111111",
-    owner_name: "Demo Owner",
+    owner_name: null,
     title: "DEMO Covered Bay — Civil Lines",
     description: "Synthetic shaded parking bay near Raipur collectorate.",
     address_private: "Demo Lane 4, Civil Lines, Raipur",
@@ -114,7 +114,7 @@ export const demoAdminListings: AdminListing[] = [
         id: "doc-1",
         listing_id: "7a6c7340-e7b6-45f0-b6c1-d4a4f47a9e02",
         storage_path:
-          "7a6c7340-e7b6-45f0-b6c1-d4a4f47a9e02/documents/demo-authority.pdf",
+          "7a6c7340-e7b6-45f0-b6c1-d4a4f47a9e02/documents/authority-document.pdf",
         document_type: "AUTHORITY",
         review_status: "PENDING",
       },
