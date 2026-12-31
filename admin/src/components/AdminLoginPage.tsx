@@ -1,14 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { Eye, EyeOff } from "lucide-react";
+import { ChevronRight, Eye, EyeOff, Timer, X, Zap } from "lucide-react";
 import {
   CAR_SLOTS,
-  MAX_LOT_PLAYERS,
+  GATE_BROKEN_DURATION_MS,
   createLoginLobby,
   getCarMTV,
   getCarSlot,
   type CarPosePayload,
-  type LobbyMember,
   type LoginLobby,
   type LoginLobbyCallbacks,
 } from "../utils/loginLobby";
@@ -17,6 +16,29 @@ const W = 1200;
 const H = 750;
 const MOBILE_BREAKPOINT = 800;
 const POSE_INTERVAL_MS = 50;
+
+export const BOOSTER_POSITIONS: ReadonlyArray<readonly [number, number]> = [
+  [470, 200],
+  [730, 200],
+  [68, 260],
+  [1132, 260],
+  [220, 495],
+  [455, 510],
+  [745, 510],
+  [980, 495],
+  [365, 685],
+  [835, 685],
+];
+export const BOOSTER_COUNT = 5;
+export const BOOST_DURATION_SEC = 3.2;
+export const ADMIN_LOGO_SRC = "/Sthavya_Logo_Transparent.png";
+
+function getShortcutCredentials(): { email: string; password: string } | null {
+  const email = import.meta.env.VITE_DEMO_ADMIN_EMAIL?.trim() ?? "";
+  const password = import.meta.env.VITE_DEMO_ADMIN_PASSWORD ?? "";
+  if (!email || !password) return null;
+  return { email, password };
+}
 
 interface CarState {
   x: number;
@@ -38,15 +60,42 @@ interface RemoteCarState {
   vx: number;
   vy: number;
   drifting: boolean;
+  boosting: boolean;
   exiting: boolean;
   hornRing: number;
 }
 
-interface Coin {
+interface Booster {
   x: number;
   y: number;
   got?: 1;
 }
+
+interface SmashParticle {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  rot: number;
+  vr: number;
+  w: number;
+  h: number;
+  c: string;
+  life: number;
+}
+
+interface FlameParticle {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  r: number;
+  c: string;
+  life: number;
+  maxLife: number;
+}
+
+type BoostPhase = "locked" | "ready" | "active";
 
 interface Cone {
   x: number;
@@ -91,6 +140,33 @@ const inputBaseStyle: React.CSSProperties = {
   fontSize: 16,
   backgroundColor: "#fff",
   color: "#16283d",
+};
+
+const displayFont =
+  '"Bricolage Grotesque Variable", "BarlowSemiCondensed", system-ui, sans-serif';
+const signFont =
+  '"BarlowSemiCondensed", "Bricolage Grotesque Variable", system-ui, sans-serif';
+const bodyFont = '"Figtree Variable", "Hind", system-ui, sans-serif';
+
+const kbdStyle: React.CSSProperties = {
+  display: "inline-flex",
+  alignItems: "center",
+  justifyContent: "center",
+  minWidth: 20,
+  height: 20,
+  padding: "0 5px",
+  borderRadius: 5,
+  border: "1px solid rgba(185,194,232,.32)",
+  borderBottomWidth: 2,
+  borderBottomColor: "rgba(9,15,28,.9)",
+  background: "linear-gradient(180deg, #213457 0%, #162440 100%)",
+  color: "#FFFFFF",
+  fontFamily: signFont,
+  fontSize: 11,
+  fontWeight: 700,
+  letterSpacing: "0.02em",
+  lineHeight: 1,
+  boxShadow: "0 2px 0 rgba(0,0,0,.45)",
 };
 
 const eyeButtonStyle: React.CSSProperties = {
@@ -331,6 +407,27 @@ function DriveLoginCanvas({
   lobbyFactoryRef.current = lobbyFactory;
 
   const [showPassword, setShowPassword] = useState(false);
+  const [showManualBays, setShowManualBays] = useState(false);
+  const [showHowToPlay, setShowHowToPlay] = useState(true);
+  const [boostUi, setBoostUi] = useState<{
+    collected: number;
+    phase: BoostPhase;
+  }>({ collected: 0, phase: "locked" });
+  const [gateTimerUi, setGateTimerUi] = useState<{
+    secondsLeft: number;
+    ratio: number;
+    breakerName: string | null;
+  } | null>(null);
+  const triggerBoostRef = useRef<() => void>(() => {});
+  const showManualBaysRef = useRef(false);
+  const hasToggledHatchRef = useRef(false);
+  const hatchFeedbackRef = useRef<(open: boolean) => void>(() => {});
+  showManualBaysRef.current = showManualBays;
+
+  useEffect(() => {
+    if (!hasToggledHatchRef.current) return;
+    hatchFeedbackRef.current(showManualBays);
+  }, [showManualBays]);
 
   useEffect(() => {
     const stage = stageRef.current;
@@ -373,6 +470,9 @@ function DriveLoginCanvas({
     skid.height = H + SKID_PAD_Y * 2;
     const sk = skid.getContext("2d");
 
+    const logoImg = new Image();
+    logoImg.src = ADMIN_LOGO_SRC;
+
     const BAYS: Bay[] = [
       { x: 120, y: 140, i: E, n: "① EMAIL" },
       { x: 780, y: 140, i: P, n: "② PASSWORD" },
@@ -391,12 +491,13 @@ function DriveLoginCanvas({
     let ownHornRing = 0;
     let remoteGateOpenUntil = 0;
     let tempMsgUntil = 0;
-    let lastOwnMsg = "Drive into a bay to type, or just click a field";
+    let lastOwnMsg = showManualBaysRef.current
+      ? "Drive into a bay to type, or just click a field"
+      : "Collect 5 orbs, press Shift, smash the gate";
     let lastPoseSentAt = 0;
     let lastBumpFeedbackAt = 0;
     let lastSentMoving = false;
     let knownMemberIds = new Set<string>();
-    let onlineMembers: LobbyMember[] = [];
     const remoteCars = new Map<string, RemoteCarState>();
 
     let car: CarState = {
@@ -410,13 +511,66 @@ function DriveLoginCanvas({
     let gate: "closed" | "checking" | "open" = "closed";
     let arm = 0;
     let shake = 0;
-    let earned = 0;
     let done = false;
     let bay: Bay | null = null;
-    let coins: Coin[] = [];
+    let boosters: Booster[] = [];
+    let boostersCollected = 0;
+    let boostFuel = 0;
+    let boostReady = false;
+    let boosting = false;
+    let lastUiCollected = -1;
+    let lastUiPhase: BoostPhase | null = null;
+    let gateBrokenUntil = 0;
+    let gateBreakerSlot: number | null = null;
+    let gateBreakWasActive = false;
+    let gateSmashGraceUntil = 0;
+    let lastGateSecShown = -1;
     let cones: Cone[] = [];
     let conf: Confetti[] = [];
+    let smashParticles: SmashParticle[] = [];
+    let boostFlames: FlameParticle[] = [];
     let keys: Record<string, 1> = {};
+
+    const syncBoostUi = () => {
+      const phase: BoostPhase = boosting
+        ? "active"
+        : boostReady
+          ? "ready"
+          : "locked";
+      if (lastUiCollected !== boostersCollected || lastUiPhase !== phase) {
+        lastUiCollected = boostersCollected;
+        lastUiPhase = phase;
+        setBoostUi({ collected: boostersCollected, phase });
+      }
+    };
+
+    const syncGateTimerUi = (wallNow: number) => {
+      if (gateBrokenUntil > wallNow) {
+        const msLeft = gateBrokenUntil - wallNow;
+        const secondsLeft = Math.max(1, Math.ceil(msLeft / 1000));
+        if (secondsLeft !== lastGateSecShown) {
+          lastGateSecShown = secondsLeft;
+          setGateTimerUi({
+            secondsLeft,
+            ratio: Math.max(0, Math.min(1, msLeft / GATE_BROKEN_DURATION_MS)),
+            breakerName:
+              gateBreakerSlot !== null ? getCarSlot(gateBreakerSlot).name : null,
+          });
+        }
+      } else if (lastGateSecShown !== -1) {
+        lastGateSecShown = -1;
+        setGateTimerUi(null);
+      }
+    };
+
+    const respawnBoosters = () => {
+      boosters = BOOSTER_POSITIONS.map(([x, y]) => ({ x, y }));
+      boostersCollected = 0;
+      boostFuel = 0;
+      boostReady = false;
+      boosting = false;
+      syncBoostUi();
+    };
 
     const say = (t: string) => {
       lastOwnMsg = t;
@@ -473,6 +627,46 @@ function DriveLoginCanvas({
       }
     };
 
+    const spawnSmashDebris = () => {
+      if (calm) return;
+      const colors = ["#FFFFFF", "#FF4D4F", "#E8B83E", "#FF9F1C", "#00D4FF"];
+      for (let i = 0; i < 42; i++) {
+        const isSpark = i >= 24;
+        smashParticles.push({
+          x: 545 + Math.random() * 110,
+          y: 258 + Math.random() * 20,
+          vx: (Math.random() - 0.5) * (isSpark ? 680 : 420),
+          vy: -120 - Math.random() * (isSpark ? 380 : 280),
+          rot: Math.random() * Math.PI * 2,
+          vr: (Math.random() - 0.5) * 14,
+          w: isSpark ? 6 : 12 + Math.random() * 16,
+          h: isSpark ? 4 : 6 + Math.random() * 7,
+          c: colors[i % colors.length],
+          life: isSpark ? 0.65 + Math.random() * 0.35 : 1.1 + Math.random() * 0.5,
+        });
+      }
+    };
+
+    const spawnBoostFlame = (x: number, y: number, a: number) => {
+      if (calm) return;
+      const c = Math.cos(a);
+      const s = Math.sin(a);
+      for (const o of [-11, 11]) {
+        const px = x - c * 44 - s * o;
+        const py = y - s * 44 + c * o;
+        boostFlames.push({
+          x: px,
+          y: py,
+          vx: -c * (150 + Math.random() * 120) + (Math.random() - 0.5) * 55,
+          vy: -s * (150 + Math.random() * 120) + (Math.random() - 0.5) * 55,
+          r: 6 + Math.random() * 6,
+          c: Math.random() > 0.35 ? "#00D4FF" : "#FF9F1C",
+          life: 0.24 + Math.random() * 0.14,
+          maxLife: 0.38,
+        });
+      }
+    };
+
     const clearTimers = () => {
       if (redirectTimer !== null) {
         window.clearTimeout(redirectTimer);
@@ -486,7 +680,11 @@ function DriveLoginCanvas({
 
     let lobby: LoginLobby | null = null;
 
-    const sendPoseNow = (drifting = false, exiting = false) => {
+    const sendPoseNow = (
+      drifting = false,
+      exiting = false,
+      isBoosting = boosting,
+    ) => {
       if (!lobby || lotFull) return;
       lobby.publishPose({
         slot: mySlot,
@@ -496,6 +694,7 @@ function DriveLoginCanvas({
         vx: car.vx,
         vy: car.vy,
         drifting,
+        boosting: isBoosting,
         exiting,
       });
     };
@@ -526,7 +725,6 @@ function DriveLoginCanvas({
       },
       onMembersChange(members) {
         if (!mounted) return;
-        onlineMembers = members;
         const nextIds = new Set(members.map((m) => m.id));
         let sawNewPeer = false;
         for (const m of members) {
@@ -548,6 +746,7 @@ function DriveLoginCanvas({
               vx: 0,
               vy: 0,
               drifting: false,
+              boosting: false,
               exiting: false,
               hornRing: 0,
             });
@@ -558,7 +757,13 @@ function DriveLoginCanvas({
         }
         knownMemberIds = nextIds;
         if (sawNewPeer) {
-          sendPoseNow(false, gate === "open");
+          sendPoseNow(false, gate === "open", boosting);
+          if (gateBrokenUntil > Date.now()) {
+            lobby?.publishGateBreak?.(
+              gateBreakerSlot ?? mySlot,
+              gateBrokenUntil,
+            );
+          }
         }
       },
       onRemotePose(pose: CarPosePayload) {
@@ -577,6 +782,7 @@ function DriveLoginCanvas({
             vx: pose.vx,
             vy: pose.vy,
             drifting: Boolean(pose.drifting),
+            boosting: Boolean(pose.boosting),
             exiting: Boolean(pose.exiting),
             hornRing: 0,
           });
@@ -589,6 +795,7 @@ function DriveLoginCanvas({
         existing.vx = pose.vx;
         existing.vy = pose.vy;
         existing.drifting = Boolean(pose.drifting);
+        existing.boosting = Boolean(pose.boosting);
         existing.exiting = Boolean(pose.exiting);
       },
       onRemoteHorn(horn) {
@@ -628,6 +835,28 @@ function DriveLoginCanvas({
           }
         }
       },
+      onRemoteGateBreak(event) {
+        if (!mounted) return;
+        const wallNow = Date.now();
+        if (event.brokenUntil <= wallNow || event.brokenUntil <= gateBrokenUntil) {
+          return;
+        }
+        const wasAlreadyBroken = gateBreakWasActive && gateBrokenUntil > wallNow;
+        gateBrokenUntil = event.brokenUntil;
+        gateBreakerSlot = event.slot;
+        gateBreakWasActive = true;
+        syncGateTimerUi(wallNow);
+        if (!wasAlreadyBroken) {
+          const spec = getCarSlot(event.slot);
+          const secs = Math.max(1, Math.ceil((event.brokenUntil - wallNow) / 1000));
+          spawnSmashDebris();
+          spawnConfetti(spec.color);
+          shake = calm ? 0 : 18;
+          beep(140, 0.16, 0.045);
+          scheduleChime(() => beep(82, 0.22, 0.045), 60);
+          say(`${spec.name} car smashed the gate! ${secs}s to drive through!`);
+        }
+      },
     });
 
     const reset = () => {
@@ -643,22 +872,14 @@ function DriveLoginCanvas({
       path = [];
       gate = "closed";
       arm = 0;
-      earned = 0;
       done = false;
       bay = null;
       hasMoved = false;
       isAuthAutoDriving = false;
       conf = [];
-      coins = [
-        [470, 200],
-        [730, 200],
-        [60, 450],
-        [1140, 450],
-        [340, 520],
-        [860, 520],
-        [380, 690],
-        [820, 690],
-      ].map(([x, y]) => ({ x, y }));
+      smashParticles = [];
+      boostFlames = [];
+      respawnBoosters();
       cones = [
         [420, 590],
         [465, 630],
@@ -668,9 +889,62 @@ function DriveLoginCanvas({
       E.value = "";
       P.value = "";
       sk?.clearRect(0, 0, skid.width, skid.height);
-      say("Drive into a bay to type, or just click a field");
-      sendPoseNow(false, false);
+      syncGateTimerUi(Date.now());
+      if (gateBrokenUntil > Date.now()) {
+        const secs = Math.max(1, Math.ceil((gateBrokenUntil - Date.now()) / 1000));
+        say(`Gate is broken! ${secs}s left — drive through to sign in!`);
+      } else if (showManualBaysRef.current) {
+        say("Drive into a bay to type, or just click a field");
+      } else {
+        say("Collect 5 orbs, press Shift, smash the gate");
+      }
+      sendPoseNow(false, false, false);
     };
+
+    hatchFeedbackRef.current = (open: boolean) => {
+      if (!mounted) return;
+      if (open) {
+        beep(210, 0.08, 0.035);
+        scheduleChime(() => beep(320, 0.1, 0.035), 70);
+        if (gate === "closed" && !done) {
+          say("Drive into a bay to type, or just click a field");
+        }
+      } else {
+        bay = null;
+        beep(250, 0.08, 0.035);
+        scheduleChime(() => beep(140, 0.1, 0.035), 70);
+        if (gate === "closed" && !done) {
+          say("Collect 5 orbs, press Shift, smash the gate");
+        }
+      }
+    };
+
+    const triggerBoost = () => {
+      if (done || gate !== "closed") return;
+      if (gateBrokenUntil > Date.now()) {
+        sayTemp("Gate is already broken! Drive right through!", 2000);
+        return;
+      }
+      if (!boostReady || boostFuel <= 0) {
+        sayTemp(
+          `Collect ${BOOSTER_COUNT} boosters (${boostersCollected}/${BOOSTER_COUNT}) to unlock Boost`,
+          2200,
+        );
+        return;
+      }
+      if (boosting) return;
+      (document.activeElement as HTMLElement | null)?.blur?.();
+      hasMoved = true;
+      isAuthAutoDriving = false;
+      path = [];
+      boosting = true;
+      syncBoostUi();
+      say("BOOSTING! Smash straight into the gate!");
+      beep(440, 0.09, 0.045);
+      scheduleChime(() => beep(720, 0.14, 0.045), 60);
+      sendPoseNow(false, false, true);
+    };
+    triggerBoostRef.current = triggerBoost;
 
     const handleKeyDown = (e: KeyboardEvent) => {
       const t = document.activeElement as HTMLElement | null;
@@ -685,6 +959,9 @@ function DriveLoginCanvas({
       if (/Arrow|Space/.test(e.code)) {
         e.preventDefault();
         hasMoved = true;
+      }
+      if (e.code === "ShiftLeft" || e.code === "ShiftRight") {
+        triggerBoost();
       }
       if (e.code === "KeyH") {
         ownHornRing = 1;
@@ -715,12 +992,17 @@ function DriveLoginCanvas({
       const r = cv.getBoundingClientRect();
       const x = (e.clientX - r.left - offsetX) / scale;
       const y = (e.clientY - r.top - offsetY) / scale;
-      path = [[x, Math.max(y, 320)]];
-      if (y < 320 && (x < 500 || x > 700)) path = [[x, y]];
+      if (gateBrokenUntil > Date.now() && y < 320 && x >= 520 && x <= 680) {
+        path = [[600, Math.min(312, Math.max(245, y))]];
+      } else {
+        path = [[x, Math.max(y, 320)]];
+        if (y < 320 && (x < 500 || x > 700)) path = [[x, y]];
+      }
     };
 
     const focusListeners = BAYS.map((b) => {
       const listener = () => {
+        if (!showManualBaysRef.current) return;
         keys = {};
         if (!done && bay !== b) {
           hasMoved = true;
@@ -772,24 +1054,27 @@ function DriveLoginCanvas({
       sendPoseNow(false, false);
     };
 
-    const check = () => {
-      if (!E.value || !E.checkValidity() || P.value.length < 6) {
-        fail("Enter a valid email and a password of 6+ characters");
-        return;
-      }
+    const completeGateEntry = (
+      email: string,
+      password: string,
+      welcomeMsg: string,
+      failMsg: string,
+    ) => {
       gate = "checking";
       path = [];
+      boosting = false;
+      syncBoostUi();
       say("Checking your pass…");
-      signInRef.current(E.value, P.value).then(
+      signInRef.current(email, password).then(
         (ok) => {
           if (!mounted) return;
           if (!ok) {
-            fail("Wrong email or password");
+            fail(failMsg);
             return;
           }
           const mySpec = getCarSlot(mySlot);
           gate = "open";
-          say("Gate open. Welcome, admin!");
+          say(welcomeMsg);
           path = [
             [600, 320],
             [600, -90],
@@ -799,7 +1084,7 @@ function DriveLoginCanvas({
           spawnConfetti(mySlot === 0 ? undefined : mySpec.color);
           // Notify other cars to celebrate WITHOUT sharing email or password
           if (!lotFull) lobby?.publishCelebrate(mySlot);
-          sendPoseNow(false, true);
+          sendPoseNow(false, true, false);
         },
         () => {
           if (!mounted) return;
@@ -808,14 +1093,84 @@ function DriveLoginCanvas({
       );
     };
 
-    const getOccupiedRemoteSlots = (): Set<number> => {
-      const set = new Set<number>();
-      for (const r of remoteCars.values()) set.add(r.slot);
-      return set;
+    const check = () => {
+      if (!E.value && !P.value && !isAuthAutoDriving && gateBrokenUntil <= Date.now()) {
+        fail("Collect 5 orbs & press Shift to break the gate");
+        return;
+      }
+      if (!E.value || !E.checkValidity() || P.value.length < 6) {
+        fail("Enter a valid email and a password of 6+ characters");
+        return;
+      }
+      completeGateEntry(
+        E.value,
+        P.value,
+        "Gate open. Welcome, admin!",
+        "Wrong email or password",
+      );
+    };
+
+    const enterViaShortcut = () => {
+      const creds = getShortcutCredentials();
+      if (!creds) {
+        fail("Shortcut credentials not configured — enter email & password");
+        return;
+      }
+      completeGateEntry(
+        creds.email,
+        creds.password,
+        "Entered broken gate. Welcome, admin!",
+        "Shortcut sign-in failed — check admin credentials",
+      );
+    };
+
+    const smashGate = () => {
+      const wallNow = Date.now();
+      gateBrokenUntil = wallNow + GATE_BROKEN_DURATION_MS;
+      gateBreakerSlot = mySlot;
+      gateBreakWasActive = true;
+      gateSmashGraceUntil = performance.now() + 700;
+      boosting = false;
+      boostReady = false;
+      boostFuel = 0;
+      boostersCollected = 0;
+      syncBoostUi();
+      syncGateTimerUi(wallNow);
+      car.y = 336;
+      car.vx = 0;
+      car.vy = 165;
+      path = [];
+      shake = calm ? 0 : 22;
+      spawnSmashDebris();
+      spawnConfetti(getCarSlot(mySlot).color);
+      beep(140, 0.16, 0.06);
+      scheduleChime(() => beep(82, 0.24, 0.06), 60);
+      scheduleChime(() => beep(660, 0.16, 0.04), 190);
+      say("GATE SMASHED! 60s left — drive through to sign in!");
+      if (!lotFull) {
+        lobby?.publishGateBreak?.(mySlot, gateBrokenUntil);
+      }
+      sendPoseNow(false, false, false);
     };
 
     const update = (dt: number) => {
       const now = performance.now();
+      const wallNow = Date.now();
+      let gateBrokenNow = gateBrokenUntil > wallNow;
+
+      if (gateBreakWasActive && !gateBrokenNow) {
+        gateBreakWasActive = false;
+        gateBrokenUntil = 0;
+        gateBreakerSlot = null;
+        gateSmashGraceUntil = 0;
+        respawnBoosters();
+        if (gate === "closed" && !done) {
+          beep(160, 0.14, 0.04);
+          say("Gate re-locked! Collect 5 boosters to break it again");
+        }
+      }
+      syncGateTimerUi(wallNow);
+
       if (tempMsgUntil > 0 && now >= tempMsgUntil) {
         tempMsgUntil = 0;
         msg.textContent = lastOwnMsg;
@@ -857,13 +1212,29 @@ function DriveLoginCanvas({
         const s = Math.sin(car.a);
         let f = car.vx * c + car.vy * s;
         let l = -car.vx * s + car.vy * c;
-        f = (f + (up * 620 - dn * 420) * dt) * Math.pow(0.98, dt * 60);
-        l *= Math.pow(keys.Space ? 0.96 : 0.8, dt * 60);
-        car.a +=
-          turn *
-          (keys.Space ? 4.2 : 3) *
-          dt *
-          Math.max(-1, Math.min(1, f / 140));
+        if (boosting && boostFuel > 0) {
+          const boostDrive = dn ? 0.35 : 1;
+          f = Math.min(940, (f + boostDrive * 1320 * dt) * Math.pow(0.976, dt * 60));
+          l *= Math.pow(keys.Space ? 0.94 : 0.82, dt * 60);
+          car.a +=
+            turn *
+            (keys.Space ? 4.4 : 3.2) *
+            dt *
+            Math.max(-1, Math.min(1, f / 160));
+          boostFuel = Math.max(0, boostFuel - dt / BOOST_DURATION_SEC);
+          if (!calm) {
+            shake = Math.max(shake, 2.2);
+          }
+          spawnBoostFlame(car.x, car.y, car.a);
+        } else {
+          f = (f + (up * 620 - dn * 420) * dt) * Math.pow(0.98, dt * 60);
+          l *= Math.pow(keys.Space ? 0.96 : 0.8, dt * 60);
+          car.a +=
+            turn *
+            (keys.Space ? 4.2 : 3) *
+            dt *
+            Math.max(-1, Math.min(1, f / 140));
+        }
         car.vx = f * c - l * s;
         car.vy = f * s + l * c;
         car.x += car.vx * dt;
@@ -882,12 +1253,34 @@ function DriveLoginCanvas({
           }
         }
 
+        // Boosting into a locked gate smashes it open for 60s for the entire lobby!
+        if (
+          !gateBrokenNow &&
+          gate === "closed" &&
+          boosting &&
+          Math.abs(car.x - 600) < 74 &&
+          car.y < 332 &&
+          car.y > 220 &&
+          Math.sin(car.a) < -0.35
+        ) {
+          smashGate();
+          gateBrokenNow = true;
+        }
+
+        // If boost fuel runs out without breaking the gate, respawn all 5 boosters!
+        if (boosting && boostFuel <= 0) {
+          respawnBoosters();
+          beep(240, 0.12, 0.045);
+          scheduleChime(() => beep(140, 0.2, 0.045), 110);
+          say("Boost wasted! Boosters respawned — collect 5 again");
+        }
+
         // Static gate walls (unoccupied parked cars use exact OBB collision below)
         const walls: Array<[number, number, number, number]> = [
           [520, 0, 20, 280],
           [660, 0, 20, 280],
         ];
-        if (gate !== "open") walls.push([540, 262, 120, 16]);
+        if (gate !== "open" && !gateBrokenNow) walls.push([540, 262, 120, 16]);
 
         for (const [x, y, w, h] of walls) {
           const nx = car.x - Math.max(x, Math.min(car.x, x + w));
@@ -910,15 +1303,14 @@ function DriveLoginCanvas({
           }
         }
 
-        // Exact full-body rotated OBB collision against unoccupied parked cars & live remote cars
-        const occupiedRemoteSlots = getOccupiedRemoteSlots();
+        // Exact full-body rotated OBB collision against live remote cars only
         const resolveCarHit = (
           tx: number,
           ty: number,
           ta: number,
           tvx: number,
           tvy: number,
-          remoteId?: string,
+          remoteId: string,
         ) => {
           const mtv = getCarMTV(car.x, car.y, car.a, tx, ty, ta);
           if (!mtv) return;
@@ -930,7 +1322,7 @@ function DriveLoginCanvas({
           const rvy = car.vy - tvy;
           const vn = rvx * mtv.ux + rvy * mtv.uy;
           if (vn < 0) {
-            const bounce = (remoteId ? 1.35 : 1.45) * vn;
+            const bounce = 1.35 * vn;
             car.vx -= bounce * mtv.ux;
             car.vy -= bounce * mtv.uy;
             if (vn < -55) {
@@ -938,9 +1330,9 @@ function DriveLoginCanvas({
               if (now - lastBumpFeedbackAt > 350) {
                 lastBumpFeedbackAt = now;
                 shake = calm ? 0 : Math.min(10, 4 + Math.abs(vn) / 60);
-                beep(remoteId ? 115 : 95, 0.09, 0.04);
+                beep(115, 0.09, 0.04);
               }
-              if (remoteId && !lotFull) {
+              if (!lotFull) {
                 lobby?.publishBump?.(
                   mySlot,
                   remoteId,
@@ -951,11 +1343,6 @@ function DriveLoginCanvas({
             }
           }
         };
-
-        for (const spec of CAR_SLOTS) {
-          if (spec.slot === mySlot || occupiedRemoteSlots.has(spec.slot)) continue;
-          resolveCarHit(spec.spawnX, spec.spawnY, spec.spawnAngle, 0, 0);
-        }
 
         if (gate === "closed" && !isAuthAutoDriving) {
           for (const r of remoteCars.values()) {
@@ -971,25 +1358,29 @@ function DriveLoginCanvas({
         car.x = Math.max(minX, Math.min(maxX, car.x));
         car.y = Math.max(minY, Math.min(maxY, car.y));
 
-        const b = BAYS.find(
-          (item) =>
-            car.x > item.x &&
-            car.x < item.x + 300 &&
-            car.y > item.y &&
-            car.y < item.y + 170,
-        );
-        if (!b) {
+        if (showManualBaysRef.current) {
+          const b = BAYS.find(
+            (item) =>
+              car.x > item.x &&
+              car.x < item.x + 300 &&
+              car.y > item.y &&
+              car.y < item.y + 170,
+          );
+          if (!b) {
+            bay = null;
+          } else if (
+            b !== bay &&
+            Math.hypot(car.vx, car.vy) < 50 &&
+            !up &&
+            !dn &&
+            !turn
+          ) {
+            bay = b;
+            b.i.focus();
+            say("Parked. Type, then press Enter or Esc to drive");
+          }
+        } else {
           bay = null;
-        } else if (
-          b !== bay &&
-          Math.hypot(car.vx, car.vy) < 50 &&
-          !up &&
-          !dn &&
-          !turn
-        ) {
-          bay = b;
-          b.i.focus();
-          say("Parked. Type, then press Enter or Esc to drive");
         }
       }
 
@@ -998,9 +1389,19 @@ function DriveLoginCanvas({
         Math.abs(car.x - 600) < 55 &&
         car.y < 325 &&
         car.y > 200 &&
-        Math.sin(car.a) < -0.7
+        Math.sin(car.a) < (gateBrokenNow ? -0.5 : -0.7)
       ) {
-        check();
+        if (gateBrokenNow) {
+          if (now >= gateSmashGraceUntil) {
+            if (E.value.trim() && P.value) {
+              check();
+            } else {
+              enterViaShortcut();
+            }
+          }
+        } else {
+          check();
+        }
       }
 
       const barrierShouldOpen = gate === "open" || now < remoteGateOpenUntil;
@@ -1039,6 +1440,7 @@ function DriveLoginCanvas({
           }
         }
         if (r.hornRing > 0) r.hornRing = Math.max(0, r.hornRing - dt * 1.8);
+        if (r.boosting) spawnBoostFlame(r.x, r.y, r.a);
       }
       if (ownHornRing > 0) ownHornRing = Math.max(0, ownHornRing - dt * 1.8);
 
@@ -1047,19 +1449,55 @@ function DriveLoginCanvas({
         path.length > 0 ||
         Math.hypot(car.vx, car.vy) > 4 ||
         Boolean(up || dn || turn) ||
+        boosting ||
         gate === "open";
       if ((isMoving || lastSentMoving) && now - lastPoseSentAt >= POSE_INTERVAL_MS) {
         lastPoseSentAt = now;
         lastSentMoving = isMoving;
-        sendPoseNow(driftingNow, gate === "open");
+        sendPoseNow(driftingNow, gate === "open", boosting);
       }
 
-      for (const o of coins) {
-        if (!o.got && Math.hypot(car.x - o.x, car.y - o.y) < 42) {
-          o.got = 1;
-          earned += 10;
-          beep(880, 0.08);
+      if (!gateBrokenNow && gate !== "open" && !done && !boostReady && !boosting) {
+        for (const o of boosters) {
+          if (!o.got && Math.hypot(car.x - o.x, car.y - o.y) < 42) {
+            o.got = 1;
+            boostersCollected = Math.min(BOOSTER_COUNT, boostersCollected + 1);
+            if (boostersCollected >= BOOSTER_COUNT) {
+              boostReady = true;
+              boostFuel = 1;
+              syncBoostUi();
+              beep(660, 0.1, 0.05);
+              scheduleChime(() => beep(880, 0.12, 0.05), 80);
+              scheduleChime(() => beep(1175, 0.18, 0.05), 160);
+              say("BOOST READY! Press Shift or click Boost to smash the gate!");
+            } else {
+              syncBoostUi();
+              beep(520 + boostersCollected * 90, 0.09, 0.045);
+              sayTemp(
+                `Booster ${boostersCollected}/${BOOSTER_COUNT} collected — grab ${BOOSTER_COUNT}!`,
+                1800,
+              );
+            }
+          }
         }
+      }
+
+      for (let i = boostFlames.length - 1; i >= 0; i--) {
+        const p = boostFlames[i];
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.life -= dt;
+        if (p.life <= 0) boostFlames.splice(i, 1);
+      }
+
+      for (let i = smashParticles.length - 1; i >= 0; i--) {
+        const p = smashParticles[i];
+        p.vy += 680 * dt;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.rot += p.vr * dt;
+        p.life -= dt;
+        if (p.life <= 0) smashParticles.splice(i, 1);
       }
 
       for (const o of cones) {
@@ -1167,6 +1605,127 @@ function DriveLoginCanvas({
         text(label, x, y - 47.5, 11.5, color);
       };
 
+      const drawBolt = (x: number, y: number, s: number, fill: string) => {
+        g.fillStyle = fill;
+        g.beginPath();
+        g.moveTo(x + 2 * s, y - 10 * s);
+        g.lineTo(x - 7 * s, y + 1 * s);
+        g.lineTo(x - 1 * s, y + 1 * s);
+        g.lineTo(x - 3 * s, y + 10 * s);
+        g.lineTo(x + 7 * s, y - 1 * s);
+        g.lineTo(x + 1 * s, y - 1 * s);
+        g.closePath();
+        g.fill();
+      };
+      const drawBrokenWallCracks = (wx: number, wy: number, side: "left" | "right") => {
+        const impactX = side === "left" ? wx + 20 : wx;
+        g.save();
+        g.fillStyle = "rgba(10,16,30,.48)";
+        g.beginPath();
+        g.arc(impactX, 266, 26, 0, Math.PI * 2);
+        g.fill();
+        g.fillStyle = "#14253A";
+        const dir = side === "left" ? -1 : 1;
+        g.beginPath();
+        g.moveTo(impactX, wy + 250);
+        g.lineTo(impactX + dir * 10, wy + 258);
+        g.lineTo(impactX + dir * 4, wy + 266);
+        g.lineTo(impactX + dir * 12, wy + 272);
+        g.lineTo(impactX, wy + 279);
+        g.closePath();
+        g.fill();
+        g.beginPath();
+        g.moveTo(impactX, wy + 188);
+        g.lineTo(impactX + dir * 7, wy + 195);
+        g.lineTo(impactX, wy + 204);
+        g.closePath();
+        g.fill();
+        g.strokeStyle = "#1C1408";
+        g.lineWidth = 2.2;
+        g.beginPath();
+        g.moveTo(impactX, wy + 258);
+        g.lineTo(impactX + dir * 14, wy + 244);
+        g.lineTo(impactX + dir * 9, wy + 230);
+        g.lineTo(impactX + dir * 18, wy + 216);
+        g.moveTo(impactX, wy + 266);
+        g.lineTo(impactX + dir * 16, wy + 271);
+        g.moveTo(impactX + dir * 6, wy + 195);
+        g.lineTo(impactX + dir * 17, wy + 182);
+        g.stroke();
+        g.restore();
+      };
+      const drawBrokenBarrier = () => {
+        // Left snapped stub hanging down from hinge (542, 270)
+        g.save();
+        g.translate(542, 270);
+        g.rotate(0.48);
+        g.fillStyle = "#FFFFFF";
+        g.beginPath();
+        g.moveTo(0, -8);
+        g.lineTo(40, -8);
+        g.lineTo(34, -2);
+        g.lineTo(44, 3);
+        g.lineTo(31, 8);
+        g.lineTo(0, 8);
+        g.closePath();
+        g.fill();
+        box(14, -8, 16, 16, "#FF4D4F");
+        g.strokeStyle = "#14253A";
+        g.lineWidth = 1.5;
+        g.beginPath();
+        g.moveTo(40, -8);
+        g.lineTo(34, -2);
+        g.lineTo(44, 3);
+        g.lineTo(31, 8);
+        g.stroke();
+        g.restore();
+
+        // Right snapped stub bent downward/outward from hinge (658, 270)
+        g.save();
+        g.translate(658, 270);
+        g.rotate(Math.PI - 0.56);
+        g.fillStyle = "#FFFFFF";
+        g.beginPath();
+        g.moveTo(0, -8);
+        g.lineTo(42, -8);
+        g.lineTo(34, -1);
+        g.lineTo(46, 4);
+        g.lineTo(36, 8);
+        g.lineTo(0, 8);
+        g.closePath();
+        g.fill();
+        box(12, -8, 16, 16, "#FF4D4F");
+        g.strokeStyle = "#14253A";
+        g.lineWidth = 1.5;
+        g.beginPath();
+        g.moveTo(42, -8);
+        g.lineTo(34, -1);
+        g.lineTo(46, 4);
+        g.lineTo(36, 8);
+        g.stroke();
+        g.restore();
+
+        // Scattered broken barrier chunks & yellow concrete chips on the asphalt
+        const debris: ReadonlyArray<[number, number, number, number, number, string]> = [
+          [576, 252, 20, 9, 0.35, "#FF4D4F"],
+          [608, 240, 22, 8, -0.45, "#FFFFFF"],
+          [595, 294, 16, 8, 0.8, "#FFFFFF"],
+          [626, 290, 14, 7, -0.2, "#FF4D4F"],
+          [556, 296, 8, 6, 0.5, "#E8B83E"],
+          [644, 248, 7, 5, -0.6, "#E8B83E"],
+          [564, 232, 6, 5, 1.1, "#E8B83E"],
+          [632, 260, 7, 5, 0.2, "#E8B83E"],
+        ];
+        for (const [dx, dy, dw, dh, rot, col] of debris) {
+          g.save();
+          g.translate(dx, dy);
+          g.rotate(rot);
+          box(-dw / 2, -dh / 2, dw, dh, col, 2);
+          g.restore();
+        }
+      };
+
+      const gateBrokenNow = gateBrokenUntil > Date.now();
       g.save();
       g.fillStyle = "#14253A";
       g.fillRect(0, 0, vw, vh);
@@ -1194,58 +1753,105 @@ function DriveLoginCanvas({
       }
       drawBeam(car.x, car.y, car.a, 0.35);
 
-      for (const b of BAYS) {
-        const ok = b.i === E ? Boolean(E.value && E.checkValidity()) : P.value.length >= 6;
-        if (ok || bay === b) {
-          box(
-            b.x,
-            b.y,
-            300,
-            170,
-            ok ? "rgba(47,224,122,.2)" : "rgba(245,184,0,.18)",
-            8,
-          );
+      if (showManualBaysRef.current) {
+        for (const b of BAYS) {
+          const ok = b.i === E ? Boolean(E.value && E.checkValidity()) : P.value.length >= 6;
+          if (ok || bay === b) {
+            box(
+              b.x,
+              b.y,
+              300,
+              170,
+              ok ? "rgba(47,224,122,.2)" : "rgba(245,184,0,.18)",
+              8,
+            );
+          }
+          g.strokeStyle = ok ? "#5BC99B" : "#fff";
+          g.lineWidth = 5;
+          g.setLineDash([18, 10]);
+          g.strokeRect(b.x, b.y, 300, 170);
+          g.setLineDash([]);
+          text(b.n + (ok ? " ✓" : ""), b.x + 150, b.y + 35, 26, "rgba(255,255,255,.75)");
         }
-        g.strokeStyle = ok ? "#5BC99B" : "#fff";
-        g.lineWidth = 5;
-        g.setLineDash([18, 10]);
-        g.strokeRect(b.x, b.y, 300, 170);
-        g.setLineDash([]);
-        text(b.n + (ok ? " ✓" : ""), b.x + 150, b.y + 35, 26, "rgba(255,255,255,.75)");
       }
 
-      text("STHAVYA ADMIN", 600, 505, 58, "#fff");
-      text("Park your details. Drive into the gate to sign in.", 600, 540, 19, "#B9C2E8");
-      text(
-        "↑ ↓ ← → or WASD drive · Space drift · H horn · click to auto-drive",
-        600,
-        568,
-        15,
-        "#7F8BC0",
-      );
-
       for (const x of [520, 660]) box(x, 0, 20, 280, "#E8B83E", 6);
+      if (gateBrokenNow) {
+        drawBrokenWallCracks(520, 0, "left");
+        drawBrokenWallCracks(660, 0, "right");
+      }
       text("DASHBOARD", 600, 70, 17, "#fff");
       text("▲", 600, 45, 26, "#5BC99B");
 
-      g.save();
-      g.translate(542, 270);
-      g.rotate((-arm * Math.PI) / 2);
-      box(0, -8, 118, 16, "#fff", 8);
-      for (let x = 20; x < 110; x += 36) box(x, -8, 18, 16, "#FF4D4F");
-      g.restore();
+      if (gateBrokenNow) {
+        drawBrokenBarrier();
+        const pulse = 0.72 + Math.sin(t / 180) * 0.28;
+        g.save();
+        g.globalAlpha = pulse;
+        text("DRIVE IN ▲", 600, 185, 14, "#5BC99B");
+        g.restore();
+      } else {
+        g.save();
+        g.translate(542, 270);
+        g.rotate((-arm * Math.PI) / 2);
+        box(0, -8, 118, 16, "#fff", 8);
+        for (let x = 20; x < 110; x += 36) box(x, -8, 18, 16, "#FF4D4F");
+        g.restore();
+      }
 
+      const blink = Math.sin(t / 140) > 0;
       disc(530, 270, 19, "#14253A");
-      disc(530, 270, 10, E.value && E.checkValidity() ? "#5BC99B" : "#C8554D");
+      disc(
+        530,
+        270,
+        10,
+        gateBrokenNow
+          ? blink
+            ? "#5BC99B"
+            : "#FFD66B"
+          : showManualBaysRef.current && E.value && E.checkValidity()
+            ? "#5BC99B"
+            : "#C8554D",
+      );
       disc(670, 270, 19, "#14253A");
-      disc(670, 270, 10, P.value.length >= 6 ? "#5BC99B" : "#C8554D");
+      disc(
+        670,
+        270,
+        10,
+        gateBrokenNow
+          ? blink
+            ? "#5BC99B"
+            : "#FFD66B"
+          : showManualBaysRef.current && P.value.length >= 6
+            ? "#5BC99B"
+            : "#C8554D",
+      );
 
-      for (const o of coins) {
-        if (!o.got) {
-          const w = 1 + Math.sin(t / 250 + o.x) * 0.12;
-          disc(o.x, o.y, 17 * w, "#E8B83E");
-          text("₹", o.x, o.y + 7, 20, "#14253A");
+      if (!gateBrokenNow) {
+        for (const o of boosters) {
+          if (!o.got) {
+            const w = 1 + Math.sin(t / 230 + o.x * 0.03) * 0.12;
+            g.save();
+            g.globalAlpha = 0.28 + Math.sin(t / 210 + o.y * 0.02) * 0.12;
+            disc(o.x, o.y, 25 * w, "#00D4FF");
+            g.restore();
+            disc(o.x, o.y, 18.5 * w, "#FF7A29");
+            disc(o.x, o.y, 15 * w, "#FFFFFF");
+            if (logoImg.complete && logoImg.naturalWidth > 0) {
+              const s = 22 * w;
+              g.drawImage(logoImg, o.x - s / 2, o.y - s / 2, s, s);
+            } else {
+              drawBolt(o.x, o.y, 0.9 * w, "#14253A");
+            }
+          }
         }
+      }
+
+      for (const p of boostFlames) {
+        g.save();
+        g.globalAlpha = Math.max(0, p.life / p.maxLife);
+        disc(p.x, p.y, p.r * (0.4 + 0.6 * (p.life / p.maxLife)), p.c);
+        g.restore();
       }
 
       for (const o of cones) {
@@ -1254,14 +1860,7 @@ function DriveLoginCanvas({
         disc(o.x, o.y, 4, "#FF7A29");
       }
 
-      // Draw unoccupied parked cars
-      const occupiedRemoteSlots = getOccupiedRemoteSlots();
-      for (const spec of CAR_SLOTS) {
-        if (spec.slot === mySlot || occupiedRemoteSlots.has(spec.slot)) continue;
-        drawCar(spec.spawnX, spec.spawnY, spec.spawnAngle, spec.color);
-      }
-
-      // Draw live remote players' cars
+      // Draw live remote players' cars only (no placeholder parked cars)
       for (const r of remoteCars.values()) {
         const spec = getCarSlot(r.slot);
         drawHornRing(r.x, r.y, r.hornRing, spec.color);
@@ -1271,38 +1870,89 @@ function DriveLoginCanvas({
 
       // Draw your own car on top
       const mySpec = getCarSlot(mySlot);
+      if (boostReady && !boosting) {
+        g.save();
+        g.strokeStyle = "#00D4FF";
+        g.globalAlpha = 0.45 + Math.sin(t / 150) * 0.3;
+        g.lineWidth = 3.5;
+        g.beginPath();
+        g.arc(car.x, car.y, 48 + Math.sin(t / 150) * 4, 0, Math.PI * 2);
+        g.stroke();
+        g.restore();
+      }
       drawHornRing(car.x, car.y, ownHornRing, mySpec.color);
       drawCar(car.x, car.y, car.a, mySpec.color);
       if (remoteCars.size > 0 || mySlot !== 0) {
         drawCarLabel(car.x, car.y, `YOU · ${mySpec.name.toUpperCase()}`, mySpec.color);
       }
 
-      for (const q of conf) box(q.x, q.y, 8, 12, q.c, 2);
-      text(`₹ ${earned} earned`, viewLeft + 85, viewTop + 42, 22, "#E8B83E");
-
-      // Top-right live lobby indicator (5 slot dots + count)
-      const activeSlots = new Set<number>();
-      if (!lotFull) activeSlots.add(mySlot);
-      for (const m of onlineMembers) {
-        if (m.slot !== null) activeSlots.add(m.slot);
-      }
-      const pillW = lotFull ? 198 : 164;
-      const pillX = viewRight - pillW - 18;
-      const pillY = viewTop + 18;
-      box(pillX, pillY, pillW, 34, "rgba(14,26,69,.78)", 17);
-      for (let i = 0; i < MAX_LOT_PLAYERS; i++) {
-        const spec = CAR_SLOTS[i];
-        const dx = pillX + 20 + i * 16;
-        const isOnline = activeSlots.has(i);
+      for (const p of smashParticles) {
         g.save();
-        g.globalAlpha = isOnline ? 1 : 0.28;
-        disc(dx, pillY + 17, isOnline ? 5.5 : 4.5, spec.color);
+        g.globalAlpha = Math.max(0, Math.min(1, p.life));
+        g.translate(p.x, p.y);
+        g.rotate(p.rot);
+        box(-p.w / 2, -p.h / 2, p.w, p.h, p.c, 2);
         g.restore();
       }
-      const statusLabel = lotFull
-        ? "Lot full · solo"
-        : `${Math.max(1, activeSlots.size)}/${MAX_LOT_PLAYERS} live`;
-      text(statusLabel, pillX + 94 + (pillW - 94) / 2, pillY + 21.5, 13, "#FFFFFF");
+
+      for (const q of conf) box(q.x, q.y, 8, 12, q.c, 2);
+
+      // Top-left booster charge / fuel HUD pill
+      const hudX = viewLeft + 18;
+      const hudY = viewTop + 18;
+      const hudW = 216;
+      const hudH = 38;
+      box(hudX, hudY, hudW, hudH, "rgba(14,26,69,.82)", 19);
+      g.strokeStyle = boosting
+        ? "#00D4FF"
+        : boostReady
+          ? "#FF9F1C"
+          : "rgba(255,255,255,.16)";
+      g.lineWidth = 1.6;
+      g.beginPath();
+      g.roundRect(hudX, hudY, hudW, hudH, 19);
+      g.stroke();
+      disc(hudX + 20, hudY + 19, 12.5, "#FFFFFF");
+      if (logoImg.complete && logoImg.naturalWidth > 0) {
+        g.drawImage(logoImg, hudX + 20 - 8.5, hudY + 19 - 8.5, 17, 17);
+      } else {
+        drawBolt(
+          hudX + 20,
+          hudY + 19,
+          0.75,
+          boosting ? "#00D4FF" : "#14253A",
+        );
+      }
+      if (boosting) {
+        box(hudX + 38, hudY + 13, 102, 12, "rgba(255,255,255,.15)", 6);
+        box(
+          hudX + 38,
+          hudY + 13,
+          Math.max(2, 102 * boostFuel),
+          12,
+          boostFuel > 0.3 ? "#00D4FF" : "#FF7A29",
+          6,
+        );
+        text("BOOST", hudX + 178, hudY + 23.5, 12, "#00D4FF");
+      } else {
+        for (let i = 0; i < BOOSTER_COUNT; i++) {
+          box(
+            hudX + 38 + i * 20,
+            hudY + 13,
+            15,
+            12,
+            i < boostersCollected ? (boostReady ? "#00D4FF" : "#FF9F1C") : "rgba(255,255,255,.18)",
+            4,
+          );
+        }
+        text(
+          boostReady ? "READY" : `${boostersCollected}/${BOOSTER_COUNT}`,
+          hudX + 176,
+          hudY + 23.5,
+          12.5,
+          boostReady ? "#00D4FF" : "#FFD66B",
+        );
+      }
 
       g.restore();
     };
@@ -1387,7 +2037,12 @@ function DriveLoginCanvas({
               left: 120,
               width: 300,
               fontWeight: 700,
-              pointerEvents: "auto",
+              pointerEvents: showManualBays ? "auto" : "none",
+              opacity: showManualBays ? 1 : 0,
+              visibility: showManualBays ? "visible" : "hidden",
+              transform: showManualBays ? "translateY(0)" : "translateY(10px)",
+              transition:
+                "opacity 0.28s ease, transform 0.28s ease, visibility 0.28s",
             }}
           >
             Email
@@ -1409,7 +2064,12 @@ function DriveLoginCanvas({
               left: 780,
               width: 300,
               fontWeight: 700,
-              pointerEvents: "auto",
+              pointerEvents: showManualBays ? "auto" : "none",
+              opacity: showManualBays ? 1 : 0,
+              visibility: showManualBays ? "visible" : "hidden",
+              transform: showManualBays ? "translateY(0)" : "translateY(10px)",
+              transition:
+                "opacity 0.28s ease, transform 0.28s ease, visibility 0.28s",
             }}
           >
             Password
@@ -1443,21 +2103,351 @@ function DriveLoginCanvas({
             type="submit"
             style={{
               position: "absolute",
-              left: 520,
-              width: 160,
-              top: 702,
-              padding: 10,
-              border: 0,
-              borderRadius: 10,
-              backgroundColor: "#F5B800",
+              left: 422,
+              width: 170,
+              height: 44,
+              top: 696,
+              padding: "0 11px 2px",
+              border: "1px solid #FFE28A",
+              borderBottom: "3.5px solid #9E6F09",
+              borderRadius: 11,
+              background:
+                "linear-gradient(180deg, #FFD452 0%, #F0B41C 58%, #DA990C 100%)",
               color: "#0E1A45",
+              fontFamily: signFont,
               fontWeight: 700,
-              fontSize: 15,
+              fontSize: 16,
+              letterSpacing: "0.02em",
+              display: "inline-flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 6,
               cursor: "pointer",
-              pointerEvents: "auto",
+              overflow: "hidden",
+              boxShadow:
+                "0 8px 20px rgba(0,0,0,.42), inset 0 1px 0 rgba(255,255,255,.55)",
+              pointerEvents: showManualBays ? "auto" : "none",
+              opacity: showManualBays ? 1 : 0,
+              visibility: showManualBays ? "visible" : "hidden",
+              transform: showManualBays ? "translateY(0)" : "translateY(8px)",
+              transition:
+                "opacity 0.25s ease, transform 0.25s ease, visibility 0.25s",
             }}
           >
-            Auto-park ⏎
+            {/* Subtle diagonal sheen */}
+            <span
+              aria-hidden="true"
+              style={{
+                position: "absolute",
+                inset: 0,
+                backgroundImage:
+                  "repeating-linear-gradient(-55deg, transparent 0px, transparent 10px, rgba(14,26,69,.055) 10px, rgba(14,26,69,.055) 14px)",
+                pointerEvents: "none",
+              }}
+            />
+            <span
+              style={{
+                position: "relative",
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 7,
+              }}
+            >
+              {/* Parking-bay + miniature top-down car SVG */}
+              <svg
+                width="24"
+                height="24"
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+                style={{ flexShrink: 0 }}
+              >
+                <rect
+                  x="1.5"
+                  y="1.5"
+                  width="21"
+                  height="21"
+                  rx="5.5"
+                  fill="#0E1A45"
+                />
+                <rect
+                  x="4"
+                  y="4"
+                  width="16"
+                  height="16"
+                  rx="3.5"
+                  fill="none"
+                  stroke="#FFD452"
+                  strokeWidth="1.2"
+                  strokeDasharray="3 2"
+                />
+                {/* Tiny parked car silhouette */}
+                <rect x="8.2" y="6.2" width="7.6" height="11.6" rx="2.6" fill="#FFD452" />
+                <rect x="9.5" y="8.2" width="5" height="2.4" rx="0.8" fill="#0E1A45" />
+                <rect x="9.5" y="13.5" width="5" height="2" rx="0.7" fill="#0E1A45" />
+              </svg>
+              <span>Auto-park</span>
+            </span>
+            <span
+              style={{
+                position: "relative",
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+                width: 24,
+                height: 22,
+                borderRadius: 5,
+                border: "1px solid rgba(14,26,69,.32)",
+                borderBottomWidth: 2,
+                backgroundColor: "rgba(255,255,255,.36)",
+                fontSize: 13,
+                lineHeight: 1,
+                flexShrink: 0,
+              }}
+            >
+              {"⏎"}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            disabled={boostUi.phase !== "ready"}
+            aria-label={
+              boostUi.phase === "ready"
+                ? "Boost (Shift)"
+                : boostUi.phase === "active"
+                  ? "Boosting"
+                  : `Boost locked (${boostUi.collected}/${BOOSTER_COUNT})`
+            }
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => triggerBoostRef.current()}
+            style={{
+              position: "absolute",
+              left: showManualBays ? 608 : 515,
+              width: 170,
+              height: 44,
+              top: 696,
+              padding:
+                boostUi.phase === "locked" ? "0 12px 7px" : "0 11px 2px",
+              border:
+                boostUi.phase === "ready"
+                  ? "1px solid #FFE28A"
+                  : boostUi.phase === "active"
+                    ? "1px solid #9AE6FF"
+                    : "1px solid rgba(148,163,200,.28)",
+              borderBottom:
+                boostUi.phase === "ready"
+                  ? "3.5px solid #9A2F08"
+                  : boostUi.phase === "active"
+                    ? "3.5px solid #0369A1"
+                    : "3.5px solid #070D19",
+              borderRadius: 11,
+              background:
+                boostUi.phase === "active"
+                  ? "linear-gradient(180deg, #38E4FF 0%, #00B8EE 60%, #0284C7 100%)"
+                  : boostUi.phase === "ready"
+                    ? "linear-gradient(180deg, #FFA236 0%, #FF6B1A 55%, #DC4409 100%)"
+                    : "linear-gradient(180deg, #17243D 0%, #0E172A 100%)",
+              color: boostUi.phase === "locked" ? "#D5DCF0" : "#0B1426",
+              fontFamily: signFont,
+              fontWeight: 700,
+              fontSize: 16,
+              letterSpacing: "0.025em",
+              display: "inline-flex",
+              alignItems: "center",
+              justifyContent:
+                boostUi.phase === "ready" ? "space-between" : "center",
+              gap: 7,
+              cursor: boostUi.phase === "ready" ? "pointer" : "not-allowed",
+              overflow: "hidden",
+              boxShadow:
+                boostUi.phase === "active"
+                  ? "0 0 22px rgba(0,212,255,.55), 0 8px 20px rgba(0,0,0,.4)"
+                  : boostUi.phase === "ready"
+                    ? "0 0 18px rgba(255,122,41,.48), 0 8px 20px rgba(0,0,0,.42), inset 0 1px 0 rgba(255,255,255,.4)"
+                    : "0 8px 20px rgba(0,0,0,.38), inset 0 1px 0 rgba(255,255,255,.06)",
+              pointerEvents: "auto",
+              transition:
+                "left 0.25s ease, box-shadow 0.25s ease, background 0.25s ease",
+            }}
+          >
+            {/* Dynamic speed chevron overlay when ready / active */}
+            {boostUi.phase !== "locked" && (
+              <span
+                aria-hidden="true"
+                style={{
+                  position: "absolute",
+                  inset: 0,
+                  backgroundImage:
+                    "repeating-linear-gradient(-55deg, transparent 0px, transparent 9px, rgba(255,255,255,.12) 9px, rgba(255,255,255,.12) 13px)",
+                  pointerEvents: "none",
+                }}
+              />
+            )}
+
+            <span
+              style={{
+                position: "relative",
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 7,
+              }}
+            >
+              {/* Custom NOS Nitro Bottle SVG with dynamic fill level */}
+              <svg
+                width="22"
+                height="24"
+                viewBox="0 0 22 24"
+                aria-hidden="true"
+                style={{ flexShrink: 0 }}
+              >
+                {/* Nozzle valve */}
+                <rect
+                  x="8.5"
+                  y="1.5"
+                  width="5"
+                  height="2.5"
+                  rx="1"
+                  fill={boostUi.phase === "locked" ? "#64748B" : "#0B1426"}
+                />
+                <rect
+                  x="9.5"
+                  y="4"
+                  width="3"
+                  height="2.2"
+                  fill={boostUi.phase === "locked" ? "#475569" : "#0B1426"}
+                />
+                {/* Bottle outline */}
+                <rect
+                  x="5.5"
+                  y="6"
+                  width="11"
+                  height="14.5"
+                  rx="4"
+                  fill={
+                    boostUi.phase === "active"
+                      ? "#061529"
+                      : boostUi.phase === "ready"
+                        ? "#1E120A"
+                        : "#080E1C"
+                  }
+                  stroke={
+                    boostUi.phase === "active"
+                      ? "#061529"
+                      : boostUi.phase === "ready"
+                        ? "#0B1426"
+                        : "#4A5C80"
+                  }
+                  strokeWidth="1.4"
+                />
+                {/* Internal glowing nitro fuel fill */}
+                {(() => {
+                  const fillRatio =
+                    boostUi.phase === "locked"
+                      ? boostUi.collected / BOOSTER_COUNT
+                      : 1;
+                  const fillH = Math.round(11.5 * fillRatio);
+                  if (fillH <= 0) return null;
+                  return (
+                    <rect
+                      x="7.2"
+                      y={19 - fillH}
+                      width="7.6"
+                      height={fillH}
+                      rx="2"
+                      fill={
+                        boostUi.phase === "active"
+                          ? "#00E5FF"
+                          : boostUi.phase === "ready"
+                            ? "#FFD452"
+                            : "#FF9F1C"
+                      }
+                    />
+                  );
+                })()}
+                {/* Mini lightning spark */}
+                <path
+                  d="M11.6 8.5 8.8 13.2h2.2l-.7 3.6 3-4.7h-2.2z"
+                  fill={
+                    boostUi.phase === "active"
+                      ? "#FFFFFF"
+                      : boostUi.phase === "ready"
+                        ? "#0B1426"
+                        : "#CBD4EE"
+                  }
+                />
+                {/* Jet flame tip when ready or active */}
+                {boostUi.phase !== "locked" && (
+                  <path
+                    d="M8.5 21.2 11 24l2.5-2.8z"
+                    fill={boostUi.phase === "active" ? "#FFFFFF" : "#00E5FF"}
+                  />
+                )}
+              </svg>
+
+              <span>
+                {boostUi.phase === "active"
+                  ? "Boosting!"
+                  : boostUi.phase === "ready"
+                    ? "Boost"
+                    : `Boost ${boostUi.collected}/${BOOSTER_COUNT}`}
+              </span>
+            </span>
+
+            {boostUi.phase === "ready" && (
+              <span
+                style={{
+                  position: "relative",
+                  display: "inline-flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  padding: "2px 6px",
+                  borderRadius: 5,
+                  border: "1px solid rgba(11,20,38,.36)",
+                  borderBottomWidth: 2,
+                  backgroundColor: "rgba(255,255,255,.3)",
+                  fontSize: 11,
+                  lineHeight: 1.15,
+                  flexShrink: 0,
+                }}
+              >
+                (Shift)
+              </span>
+            )}
+
+            {/* Embedded 5-cell nitro pressure bar when locked */}
+            {boostUi.phase === "locked" && (
+              <span
+                aria-hidden="true"
+                style={{
+                  position: "absolute",
+                  left: 10,
+                  right: 10,
+                  bottom: 4,
+                  height: 3.5,
+                  display: "grid",
+                  gridTemplateColumns: `repeat(${BOOSTER_COUNT}, 1fr)`,
+                  gap: 3,
+                }}
+              >
+                {Array.from({ length: BOOSTER_COUNT }, (_, idx) => (
+                  <span
+                    key={idx}
+                    style={{
+                      borderRadius: 2,
+                      backgroundColor:
+                        idx < boostUi.collected
+                          ? "#FF9F1C"
+                          : "rgba(185,194,232,.16)",
+                      boxShadow:
+                        idx < boostUi.collected
+                          ? "0 0 6px rgba(255,159,28,.65)"
+                          : "none",
+                      transition: "background-color 0.2s ease",
+                    }}
+                  />
+                ))}
+              </span>
+            )}
           </button>
         </form>
 
@@ -1478,6 +2468,622 @@ function DriveLoginCanvas({
           }}
         />
       </div>
+
+      {/* Disguised asphalt utility hatch (top right) — toggles manual login bays */}
+      <button
+        type="button"
+        aria-label="Toggle floor hatch"
+        aria-expanded={showManualBays}
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => {
+          hasToggledHatchRef.current = true;
+          setShowManualBays((prev) => {
+            const next = !prev;
+            if (!next) {
+              const active = document.activeElement as HTMLElement | null;
+              if (
+                active &&
+                (active === emailRef.current || active === passwordRef.current)
+              ) {
+                active.blur();
+              }
+            }
+            return next;
+          });
+        }}
+        style={{
+          position: "fixed",
+          right: 20,
+          top: 18,
+          width: 48,
+          height: 48,
+          padding: 0,
+          margin: 0,
+          border: 0,
+          borderRadius: "50%",
+          background: "transparent",
+          cursor: "default",
+          pointerEvents: "auto",
+          outline: "none",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          zIndex: 4,
+        }}
+      >
+        <svg
+          width="48"
+          height="48"
+          viewBox="0 0 56 56"
+          aria-hidden="true"
+          style={{
+            overflow: "visible",
+            filter: showManualBays
+              ? "drop-shadow(0 0 10px rgba(232,184,62,.35))"
+              : "none",
+            transition: "filter 0.3s ease",
+          }}
+        >
+          {/* Recessed asphalt rim */}
+          <circle cx="28" cy="28" r="26" fill="#0E1B2E" />
+          <circle
+            cx="28"
+            cy="28"
+            r="24.5"
+            fill="none"
+            stroke={showManualBays ? "#E8B83E" : "rgba(255,255,255,.06)"}
+            strokeWidth={showManualBays ? 1.6 : 1}
+            style={{ transition: "stroke 0.3s ease" }}
+          />
+          {/* Rotating cast-iron hatch cover */}
+          <g
+            style={{
+              transform: showManualBays ? "rotate(45deg)" : "rotate(0deg)",
+              transformOrigin: "28px 28px",
+              transition: "transform 0.38s cubic-bezier(.22,1,.36,1)",
+            }}
+          >
+            <circle cx="28" cy="28" r="22" fill="#1A2B45" />
+            <circle
+              cx="28"
+              cy="28"
+              r="22"
+              fill="none"
+              stroke="#0D1727"
+              strokeWidth="1.5"
+            />
+            <circle
+              cx="28"
+              cy="28"
+              r="17.5"
+              fill="none"
+              stroke="rgba(185,194,232,.11)"
+              strokeWidth="1"
+            />
+            <circle
+              cx="28"
+              cy="28"
+              r="12"
+              fill="none"
+              stroke="rgba(10,18,32,.75)"
+              strokeWidth="1.2"
+            />
+            {/* Subtle utility hatch grip ribs */}
+            <path
+              d="M15 28h5M36 28h5M28 15v5M28 36v5"
+              stroke="rgba(185,194,232,.16)"
+              strokeWidth="1.5"
+              strokeLinecap="round"
+            />
+            {/* Center keyway seam */}
+            <rect
+              x="23.5"
+              y="26.5"
+              width="9"
+              height="3"
+              rx="1.5"
+              fill={showManualBays ? "#E8B83E" : "#0C1524"}
+              style={{ transition: "fill 0.3s ease" }}
+            />
+            {/* 6 perimeter iron rivets */}
+            {[0, 60, 120, 180, 240, 300].map((deg, idx) => {
+              const rad = (deg * Math.PI) / 180;
+              const cx = 28 + Math.cos(rad) * 19.6;
+              const cy = 28 + Math.sin(rad) * 19.6;
+              const lit = showManualBays && (idx === 0 || idx === 3);
+              return (
+                <circle
+                  key={deg}
+                  cx={cx}
+                  cy={cy}
+                  r={lit ? 1.8 : 1.3}
+                  fill={lit ? "#5BC99B" : "#0F1B2E"}
+                  style={{ transition: "fill 0.3s ease" }}
+                />
+              );
+            })}
+          </g>
+        </svg>
+      </button>
+
+      {gateTimerUi && (() => {
+        const secs = gateTimerUi.secondsLeft;
+        const fraction = Math.max(0, Math.min(1, secs / (GATE_BROKEN_DURATION_MS / 1000)));
+        const ringR = 39;
+        const ringC = 2 * Math.PI * ringR;
+        const isUrgent = secs <= 15;
+        const accent = isUrgent ? "#FF5A5F" : secs <= 30 ? "#FF9F1C" : "#5BC99B";
+        const bezel = isUrgent ? "#FF5A5F" : "#E8B83E";
+        const needleDeg = fraction * 360;
+        return (
+          <div
+            data-testid="gate-broken-timer"
+            role="timer"
+            aria-label={`Gate broken countdown: ${secs} seconds`}
+            style={{
+              position: "fixed",
+              left: 20,
+              bottom: 18,
+              width: 104,
+              height: 112,
+              pointerEvents: "none",
+              zIndex: 4,
+              filter: `drop-shadow(0 6px 18px rgba(0,0,0,.55)) drop-shadow(0 0 10px ${isUrgent ? "rgba(255,90,95,.35)" : "rgba(232,184,62,.2)"})`,
+            }}
+          >
+            <svg
+              width="104"
+              height="112"
+              viewBox="0 0 104 112"
+              style={{ display: "block", overflow: "visible" }}
+            >
+              {/* Stopwatch side pushers */}
+              <g transform="rotate(-34 52 60)">
+                <rect x="48" y="10" width="8" height="6" rx="2" fill={bezel} />
+              </g>
+              <g transform="rotate(34 52 60)">
+                <rect x="48" y="10" width="8" height="6" rx="2" fill={bezel} />
+              </g>
+              {/* Top crown button */}
+              <rect x="48.5" y="12" width="7" height="5" rx="1" fill="#9A7A22" />
+              <rect x="43.5" y="5" width="17" height="8" rx="3" fill={bezel} />
+
+              {/* Outer bezel & dark dial face */}
+              <circle cx="52" cy="60" r="44.5" fill="#0B1426" stroke={bezel} strokeWidth="2.6" />
+              <circle
+                cx="52"
+                cy="60"
+                r="41.5"
+                fill="none"
+                stroke="rgba(255,255,255,.08)"
+                strokeWidth="1"
+              />
+
+              {/* Background track */}
+              <circle
+                cx="52"
+                cy="60"
+                r={ringR}
+                fill="none"
+                stroke="rgba(255,255,255,.12)"
+                strokeWidth="3.5"
+              />
+
+              {/* Remaining countdown arc */}
+              <circle
+                cx="52"
+                cy="60"
+                r={ringR}
+                fill="none"
+                stroke={accent}
+                strokeWidth="3.5"
+                strokeLinecap="round"
+                strokeDasharray={ringC}
+                strokeDashoffset={ringC * (1 - fraction)}
+                transform="rotate(-90 52 60)"
+                style={{ transition: "stroke-dashoffset 0.2s linear, stroke 0.2s ease" }}
+              />
+
+              {/* 60 tick marks around the dial */}
+              {Array.from({ length: 60 }, (_, i) => {
+                const major = i % 5 === 0;
+                return (
+                  <line
+                    key={i}
+                    x1="52"
+                    y1={major ? 23.5 : 25.5}
+                    x2="52"
+                    y2={major ? 29 : 28}
+                    stroke={
+                      major
+                        ? i === 0
+                          ? "#E8B83E"
+                          : "rgba(255,255,255,.65)"
+                        : "rgba(185,194,232,.26)"
+                    }
+                    strokeWidth={major ? 1.5 : 0.9}
+                    strokeLinecap="round"
+                    transform={`rotate(${i * 6} 52 60)`}
+                  />
+                );
+              })}
+
+              {/* Subtle cardinal numerals */}
+              <text
+                x="52"
+                y="37"
+                textAnchor="middle"
+                fill="#E8B83E"
+                fontFamily={signFont}
+                fontSize="7.5"
+                fontWeight="700"
+              >
+                60
+              </text>
+              <text
+                x="79"
+                y="62.5"
+                textAnchor="middle"
+                fill="rgba(185,194,232,.55)"
+                fontFamily={signFont}
+                fontSize="7"
+                fontWeight="600"
+              >
+                15
+              </text>
+              <text
+                x="52"
+                y="88.5"
+                textAnchor="middle"
+                fill="rgba(185,194,232,.55)"
+                fontFamily={signFont}
+                fontSize="7"
+                fontWeight="600"
+              >
+                30
+              </text>
+              <text
+                x="25"
+                y="62.5"
+                textAnchor="middle"
+                fill="rgba(185,194,232,.55)"
+                fontFamily={signFont}
+                fontSize="7"
+                fontWeight="600"
+              >
+                45
+              </text>
+
+              {/* Rotating clock needle (sweeps with exact second mark) */}
+              <g
+                transform={`rotate(${needleDeg} 52 60)`}
+                style={{ transition: "transform 0.2s linear" }}
+              >
+                <line
+                  x1="52"
+                  y1="72"
+                  x2="52"
+                  y2="23"
+                  stroke={isUrgent ? "#FF5A5F" : "#FF7A29"}
+                  strokeWidth="2.4"
+                  strokeLinecap="round"
+                />
+                <polygon
+                  points="52,20 48.8,26.5 55.2,26.5"
+                  fill={isUrgent ? "#FF5A5F" : "#FFD66B"}
+                />
+                <circle cx="52" cy="60" r="3.8" fill="#E8B83E" />
+              </g>
+
+              {/* Bold live countdown numeral (60, 59, 58, ...) */}
+              <circle cx="52" cy="60" r="17.5" fill="rgba(11,20,38,.88)" />
+              <text
+                x="52"
+                y="67.5"
+                textAnchor="middle"
+                fill={isUrgent ? "#FF7A7E" : "#FFD66B"}
+                fontFamily={signFont}
+                fontSize="23"
+                fontWeight="700"
+                style={{ fontVariantNumeric: "tabular-nums" }}
+              >
+                {secs}
+              </text>
+            </svg>
+          </div>
+        );
+      })()}
+
+      {showHowToPlay && (
+        <aside
+          aria-label="How to play"
+          data-testid="how-to-play-card"
+          style={{
+            position: "fixed",
+            right: 0,
+            bottom: 0,
+            width: 320,
+            padding: "36px 18px 16px 36px",
+            border: 0,
+            borderRadius: 0,
+            background:
+              "radial-gradient(ellipse 105% 110% at 100% 100%, rgba(6,11,24,.94) 0%, rgba(9,16,33,.84) 46%, rgba(14,26,48,.42) 74%, rgba(20,37,58,0) 100%)",
+            color: "#E8ECF8",
+            fontFamily: bodyFont,
+            pointerEvents: "auto",
+            zIndex: 3,
+          }}
+        >
+          {/* Faded hazard stripe accent */}
+          <div
+            aria-hidden="true"
+            style={{
+              height: 3,
+              marginBottom: 10,
+              borderRadius: 999,
+              backgroundImage:
+                "repeating-linear-gradient(-45deg, #E8B83E 0px, #E8B83E 9px, rgba(18,31,56,.15) 9px, rgba(18,31,56,.15) 18px)",
+              maskImage: "linear-gradient(90deg, transparent 0%, #000 32%, #000 100%)",
+              WebkitMaskImage:
+                "linear-gradient(90deg, transparent 0%, #000 32%, #000 100%)",
+            }}
+          />
+
+          {/* Header */}
+          <div
+            style={{
+              display: "flex",
+              alignItems: "flex-start",
+              justifyContent: "space-between",
+              marginBottom: 10,
+            }}
+          >
+            <div>
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 6,
+                  fontFamily: signFont,
+                  fontSize: 10.5,
+                  fontWeight: 700,
+                  letterSpacing: "0.14em",
+                  textTransform: "uppercase",
+                  color: "#E8B83E",
+                  lineHeight: 1,
+                }}
+              >
+                <span
+                  aria-hidden="true"
+                  style={{
+                    width: 6,
+                    height: 6,
+                    borderRadius: "50%",
+                    backgroundColor: "#5BC99B",
+                    boxShadow: "0 0 8px #5BC99B",
+                  }}
+                />
+                Pit Pass · How to Play
+              </div>
+              <div
+                style={{
+                  marginTop: 4,
+                  fontFamily: displayFont,
+                  fontSize: 17,
+                  fontWeight: 700,
+                  letterSpacing: "-0.02em",
+                  color: "#FFFFFF",
+                  lineHeight: 1.05,
+                }}
+              >
+                Break the Gate
+              </div>
+            </div>
+
+            <button
+              type="button"
+              aria-label="Close how to play"
+              onClick={() => setShowHowToPlay(false)}
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+                border: 0,
+                background: "transparent",
+                color: "#CBD4EE",
+                cursor: "pointer",
+                padding: 4,
+                marginTop: -2,
+                marginRight: -4,
+                lineHeight: 0,
+              }}
+            >
+              <X size={17} strokeWidth={2.2} />
+            </button>
+          </div>
+
+          {/* 3-Step Visual Shortcut Strip */}
+          <div
+            style={{
+              padding: "8px 0",
+              display: "grid",
+              gridTemplateColumns: "1fr auto 1fr auto 1fr",
+              alignItems: "center",
+              gap: 4,
+              textAlign: "center",
+            }}
+          >
+            <div style={{ display: "grid", justifyItems: "center", gap: 5 }}>
+              <div
+                style={{
+                  width: 32,
+                  height: 32,
+                  borderRadius: "50%",
+                  border: "2.5px solid #FF7A29",
+                  backgroundColor: "#FFFFFF",
+                  boxShadow: "0 0 12px rgba(0,212,255,.32)",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+              >
+                <img
+                  src={ADMIN_LOGO_SRC}
+                  alt=""
+                  aria-hidden="true"
+                  style={{ width: 20, height: 20, objectFit: "contain" }}
+                />
+              </div>
+              <div style={{ lineHeight: 1.15 }}>
+                <div
+                  style={{
+                    fontFamily: signFont,
+                    fontSize: 12,
+                    fontWeight: 700,
+                    color: "#FFFFFF",
+                  }}
+                >
+                  Grab 5
+                </div>
+                <div style={{ fontSize: 10, color: "#94A3C8" }}>of 10 orbs</div>
+              </div>
+            </div>
+
+            <ChevronRight size={13} strokeWidth={2.5} color="#4A5B82" />
+
+            <div style={{ display: "grid", justifyItems: "center", gap: 5 }}>
+              <div
+                style={{
+                  width: 32,
+                  height: 32,
+                  borderRadius: 9,
+                  background: "linear-gradient(135deg, #FF7A29 0%, #FFB020 100%)",
+                  boxShadow: "0 0 12px rgba(255,122,41,.38)",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  color: "#0E1A45",
+                }}
+              >
+                <Zap size={17} strokeWidth={2.6} />
+              </div>
+              <div style={{ lineHeight: 1.15 }}>
+                <div
+                  style={{
+                    fontFamily: signFont,
+                    fontSize: 12,
+                    fontWeight: 700,
+                    color: "#00D4FF",
+                  }}
+                >
+                  Shift
+                </div>
+                <div style={{ fontSize: 10, color: "#94A3C8" }}>or Boost</div>
+              </div>
+            </div>
+
+            <ChevronRight size={13} strokeWidth={2.5} color="#4A5B82" />
+
+            <div style={{ display: "grid", justifyItems: "center", gap: 5 }}>
+              <div
+                style={{
+                  width: 32,
+                  height: 32,
+                  borderRadius: 9,
+                  background: "linear-gradient(135deg, #1E5A4C 0%, #5BC99B 100%)",
+                  boxShadow: "0 0 12px rgba(91,201,155,.32)",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  color: "#081A14",
+                }}
+              >
+                <Timer size={17} strokeWidth={2.5} />
+              </div>
+              <div style={{ lineHeight: 1.15 }}>
+                <div
+                  style={{
+                    fontFamily: signFont,
+                    fontSize: 12,
+                    fontWeight: 700,
+                    color: "#5BC99B",
+                    fontVariantNumeric: "tabular-nums",
+                  }}
+                >
+                  60s Open
+                </div>
+                <div style={{ fontSize: 10, color: "#94A3C8" }}>everyone</div>
+              </div>
+            </div>
+          </div>
+
+          {/* Fading dashed separator */}
+          <div
+            aria-hidden="true"
+            style={{
+              height: 1,
+              margin: "8px 0 10px",
+              background:
+                "linear-gradient(90deg, transparent 0%, rgba(185,194,232,.28) 28%, rgba(185,194,232,.22) 100%)",
+            }}
+          />
+
+          {/* Tactile Keycap Controls */}
+          <div
+            style={{
+              paddingBottom: 9,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 8,
+            }}
+          >
+            <div style={{ display: "grid", gap: 3 }}>
+              <div style={{ display: "flex", gap: 3, alignItems: "center" }}>
+                <kbd style={kbdStyle}>W</kbd>
+                <kbd style={kbdStyle}>A</kbd>
+                <kbd style={kbdStyle}>S</kbd>
+                <kbd style={kbdStyle}>D</kbd>
+              </div>
+              <span
+                style={{
+                  fontSize: 10,
+                  fontWeight: 600,
+                  color: "#94A3C8",
+                  letterSpacing: "0.02em",
+                }}
+              >
+                Drive · Arrows / click
+              </span>
+            </div>
+
+            <div style={{ display: "grid", gap: 3, justifyItems: "center" }}>
+              <kbd style={{ ...kbdStyle, minWidth: 44 }}>Space</kbd>
+              <span style={{ fontSize: 10, fontWeight: 600, color: "#94A3C8" }}>
+                Drift
+              </span>
+            </div>
+
+            <div style={{ display: "grid", gap: 3, justifyItems: "center" }}>
+              <kbd style={kbdStyle}>H</kbd>
+              <span style={{ fontSize: 10, fontWeight: 600, color: "#94A3C8" }}>
+                Horn
+              </span>
+            </div>
+          </div>
+
+          {/* Footer note */}
+          <div
+            style={{
+              fontSize: 11,
+              color: "#9AA8CC",
+              textAlign: "right",
+            }}
+          >
+            Miss the gate? Orbs respawn
+          </div>
+        </aside>
+      )}
     </div>
   );
 }
