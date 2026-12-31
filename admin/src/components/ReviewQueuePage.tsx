@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import {
+  ArrowLeft,
   CheckCircle2,
   ExternalLink,
   Eye,
   FileText,
   Image as ImageIcon,
   MapPin,
+  Search,
   X,
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
@@ -24,12 +26,12 @@ import {
   formatParkingType,
   formatWaitDuration,
 } from "../utils/format";
+import { readQueryParam, writeQueryParams } from "../utils/urlState";
 import { BayPlan } from "./BayPlan";
 import { EmptyState } from "./EmptyState";
 import {
   ConfirmDialog,
   ErrorState,
-  GlobalSearchInput,
   LoadingSkeleton,
 } from "./FeedbackStates";
 import { MapPinCard } from "./MapPinCard";
@@ -37,12 +39,29 @@ import { StatusBadge } from "./StatusBadge";
 import { WeeklyHours } from "./WeeklyHours";
 
 const statusTabs: Array<{ value: ListingStatus | "ALL"; label: string }> = [
-  { value: "ALL", label: "All" },
   { value: "PENDING", label: "Pending" },
   { value: "APPROVED", label: "Approved" },
   { value: "REJECTED", label: "Rejected" },
   { value: "SUSPENDED", label: "Suspended" },
+  { value: "ALL", label: "All" },
 ];
+
+type SortOrder = "oldest" | "newest" | "price_asc" | "price_desc";
+
+const VALID_STATUS_FILTERS: Array<ListingStatus | "ALL"> = [
+  "PENDING",
+  "APPROVED",
+  "REJECTED",
+  "SUSPENDED",
+  "ALL",
+];
+
+function isWaitingOver24h(iso: string | null | undefined): boolean {
+  if (!iso) return false;
+  const created = new Date(iso).getTime();
+  if (Number.isNaN(created)) return false;
+  return Date.now() - created > 24 * 60 * 60 * 1000;
+}
 
 const CHECKLIST_ITEMS = [
   { id: "doc", label: "Authority document accepted" },
@@ -142,7 +161,7 @@ function SubmissionThumb({ photo }: { photo: ListingPhoto | undefined }) {
   const { url } = useSignedMediaUrl(photo?.storage_path ?? null);
 
   return (
-    <div className="mt-0.5 flex h-9 w-12 shrink-0 items-center justify-center overflow-hidden rounded-[6px] border border-line bg-ground text-ink-500">
+    <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-[8px] border border-border bg-muted text-muted-foreground">
       {url && !failed ? (
         <img
           src={url}
@@ -151,7 +170,7 @@ function SubmissionThumb({ photo }: { photo: ListingPhoto | undefined }) {
           className="h-full w-full object-cover"
         />
       ) : (
-        <ImageIcon className="h-4 w-4" strokeWidth={1.75} />
+        <ImageIcon className="h-[18px] w-[18px]" strokeWidth={1.75} />
       )}
     </div>
   );
@@ -331,13 +350,35 @@ export function ReviewQueuePage({
   const [localListings, setLocalListings] = useState<AdminListing[]>(
     externalListings ?? [],
   );
-  const [statusFilter, setStatusFilter] = useState<ListingStatus | "ALL">(
-    initialFilter,
-  );
+  const [statusFilter, setStatusFilter] = useState<ListingStatus | "ALL">(() => {
+    const param = readQueryParam("tab")?.toUpperCase();
+    if (param && VALID_STATUS_FILTERS.includes(param as ListingStatus | "ALL")) {
+      return param as ListingStatus | "ALL";
+    }
+    return initialFilter;
+  });
+  const [sortOrder, setSortOrder] = useState<SortOrder>(() => {
+    const param = readQueryParam("sort");
+    if (
+      param === "oldest" ||
+      param === "newest" ||
+      param === "price_asc" ||
+      param === "price_desc"
+    ) {
+      return param;
+    }
+    return "oldest";
+  });
   const [selectedId, setSelectedId] = useState<string | null>(
-    initialSelectedId,
+    () => initialSelectedId ?? readQueryParam("listing"),
   );
-  const [localQuery, setLocalQuery] = useState(externalQuery);
+  const [mobileDetailOpen, setMobileDetailOpen] = useState(false);
+  const [hasUserPickedTab, setHasUserPickedTab] = useState(
+    () => Boolean(readQueryParam("tab")) || initialFilter !== "ALL",
+  );
+  const [localQuery, setLocalQuery] = useState(
+    () => externalQuery || readQueryParam("q") || "",
+  );
   const [reason, setReason] = useState("");
   const [reasonError, setReasonError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -393,12 +434,16 @@ export function ReviewQueuePage({
   }, []);
 
   useEffect(() => {
-    setStatusFilter(initialFilter);
+    if (initialFilter !== "ALL") {
+      setStatusFilter(initialFilter);
+      setHasUserPickedTab(true);
+    }
   }, [initialFilter]);
 
   useEffect(() => {
     if (initialSelectedId) {
       setSelectedId(initialSelectedId);
+      setMobileDetailOpen(true);
     }
   }, [initialSelectedId]);
 
@@ -422,6 +467,13 @@ export function ReviewQueuePage({
     [listings],
   );
 
+  // Default tab: Pending if count > 0, else All
+  useEffect(() => {
+    if (loading || hasUserPickedTab || submittedListings.length === 0) return;
+    const hasPending = submittedListings.some((l) => l.status === "PENDING");
+    setStatusFilter(hasPending ? "PENDING" : "ALL");
+  }, [loading, hasUserPickedTab, submittedListings]);
+
   const tabCounts = useMemo(() => {
     const counts: Record<ListingStatus | "ALL", number> = {
       ALL: submittedListings.length,
@@ -442,7 +494,7 @@ export function ReviewQueuePage({
     .toLowerCase();
 
   const filtered = useMemo(() => {
-    return submittedListings.filter((item) => {
+    const list = submittedListings.filter((item) => {
       if (statusFilter !== "ALL" && item.status !== statusFilter) {
         return false;
       }
@@ -454,15 +506,45 @@ export function ReviewQueuePage({
         item.id.toLowerCase().includes(effectiveQuery)
       );
     });
-  }, [submittedListings, statusFilter, effectiveQuery]);
+
+    return [...list].sort((a, b) => {
+      if (sortOrder === "oldest") {
+        return (
+          new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
+        );
+      }
+      if (sortOrder === "newest") {
+        return (
+          new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+        );
+      }
+      if (sortOrder === "price_asc") {
+        return (
+          (a.hourly_rate_paise ?? Number.MAX_SAFE_INTEGER) -
+          (b.hourly_rate_paise ?? Number.MAX_SAFE_INTEGER)
+        );
+      }
+      return (b.hourly_rate_paise ?? -1) - (a.hourly_rate_paise ?? -1);
+    });
+  }, [submittedListings, statusFilter, effectiveQuery, sortOrder]);
 
   const selected =
     filtered.find((item) => item.id === selectedId) ?? filtered[0] ?? null;
+
+  useEffect(() => {
+    writeQueryParams({
+      tab: statusFilter,
+      sort: sortOrder === "oldest" ? null : sortOrder,
+      q: effectiveQuery || null,
+      listing: selected?.id ?? null,
+    });
+  }, [statusFilter, sortOrder, effectiveQuery, selected?.id]);
 
   const allChecklistChecked = CHECKLIST_ITEMS.every((item) => checks[item.id]);
 
   function selectListing(id: string) {
     setSelectedId(id);
+    setMobileDetailOpen(true);
     setReason("");
     setReasonError(null);
     setError(null);
@@ -566,12 +648,13 @@ export function ReviewQueuePage({
   }
 
   return (
-    <div className="ops-page queue-page flex w-full flex-col gap-4 p-4 sm:p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="flex w-full flex-col min-[900px]:h-[calc(100vh-56px)] min-[900px]:overflow-hidden">
+      {/* Compact toolbar row: status tabs + sort */}
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border bg-card px-4 py-2 sm:px-6">
         <div
           role="tablist"
           aria-label="Filter submissions by status"
-          className="ops-tabs flex flex-wrap items-center gap-6 border-b border-line"
+          className="flex flex-wrap items-center gap-1 overflow-x-auto"
         >
           {statusTabs.map((tab) => {
             const isSelected = statusFilter === tab.value;
@@ -581,136 +664,179 @@ export function ReviewQueuePage({
                 type="button"
                 role="tab"
                 aria-selected={isSelected}
-                onClick={() => setStatusFilter(tab.value)}
-                className={`relative inline-flex h-10 items-center gap-2 font-heading text-[14px] font-semibold transition ${
+                onClick={() => {
+                  setHasUserPickedTab(true);
+                  setStatusFilter(tab.value);
+                  setMobileDetailOpen(false);
+                }}
+                className={`relative inline-flex h-9 items-center gap-1.5 rounded-[8px] px-3 text-[13px] font-medium whitespace-nowrap transition-colors ${
                   isSelected
-                    ? "text-ink-900"
-                    : "text-ink-500 hover:text-ink-900"
+                    ? "bg-primary-soft text-primary"
+                    : "text-muted-foreground hover:bg-accent hover:text-foreground"
                 }`}
               >
                 <span>{tab.label}</span>
-                <span className="font-sans text-xs font-medium text-ink-500 tabular-nums">
+                <span className="text-[12px] tabular-nums opacity-80">
                   {tabCounts[tab.value]}
                 </span>
-                {isSelected && (
-                  <span
-                    aria-hidden="true"
-                    className="bay-line absolute bottom-0 left-1/2 -translate-x-1/2"
-                  />
-                )}
               </button>
             );
           })}
         </div>
-        <GlobalSearchInput
-          value={onExternalQueryChange ? externalQuery : localQuery}
-          onChange={(val) =>
-            onExternalQueryChange
-              ? onExternalQueryChange(val)
-              : setLocalQuery(val)
-          }
-          placeholder="Search listings, localities, or owners"
-          ariaLabel="Search review queue"
-        />
+
+        <label className="flex items-center gap-2 text-[13px] text-muted-foreground">
+          <span>Sort</span>
+          <select
+            aria-label="Sort listings"
+            value={sortOrder}
+            onChange={(e) => setSortOrder(e.target.value as SortOrder)}
+            className="h-9 rounded-[8px] border border-input bg-card px-2.5 text-[13px] font-medium text-foreground focus:border-ring focus:outline-none"
+          >
+            <option value="oldest">Oldest first</option>
+            <option value="newest">Newest first</option>
+            <option value="price_asc">Price: low to high</option>
+            <option value="price_desc">Price: high to low</option>
+          </select>
+        </label>
       </div>
 
-      {error && <ErrorState message={error} onRetry={refresh} />}
+      {error && (
+        <div className="shrink-0 px-4 pt-3 sm:px-6">
+          <ErrorState message={error} onRetry={refresh} />
+        </div>
+      )}
 
       {loading ? (
-        <LoadingSkeleton rows={5} />
+        <div className="p-4 sm:p-6">
+          <LoadingSkeleton rows={5} />
+        </div>
       ) : filtered.length === 0 ? (
-        <EmptyState
-          variant="queue"
-          title={
-            statusFilter === "ALL" && !effectiveQuery
-              ? "All caught up. New submissions will appear here."
-              : "No listings match this filter."
-          }
-          action={
-            statusFilter !== "ALL" || effectiveQuery ? (
+        <div className="p-4 sm:p-6">
+          <EmptyState
+            variant="queue"
+            title={
+              statusFilter === "ALL" && !effectiveQuery
+                ? "All caught up. New submissions will appear here."
+                : "No listings match this filter."
+            }
+            action={
+              statusFilter !== "ALL" || effectiveQuery ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setHasUserPickedTab(true);
+                    setStatusFilter("ALL");
+                    if (onExternalQueryChange) onExternalQueryChange("");
+                    else setLocalQuery("");
+                  }}
+                  className="inline-flex h-9 items-center rounded-[8px] border border-border bg-card px-4 text-sm font-medium text-foreground hover:bg-accent"
+                >
+                  Show all submissions
+                </button>
+              ) : undefined
+            }
+          />
+        </div>
+      ) : (
+        <div className="grid min-h-0 flex-1 grid-cols-1 min-[900px]:grid-cols-[300px_minmax(0,1fr)] xl:grid-cols-[320px_minmax(0,1fr)_340px]">
+          {/* Left column: Search + 72px scrollable list */}
+          <section
+            aria-label="Submissions list"
+            className={`min-h-0 flex-col border-r border-border bg-card ${
+              mobileDetailOpen ? "hidden min-[900px]:flex" : "flex"
+            }`}
+          >
+            <div className="shrink-0 border-b border-border p-3">
+              <div className="relative">
+                <Search
+                  className="pointer-events-none absolute top-1/2 left-2.5 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                />
+                <input
+                  type="search"
+                  value={onExternalQueryChange ? externalQuery : localQuery}
+                  onChange={(e) =>
+                    onExternalQueryChange
+                      ? onExternalQueryChange(e.target.value)
+                      : setLocalQuery(e.target.value)
+                  }
+                  placeholder="Search listings, localities..."
+                  aria-label="Search review queue"
+                  className="h-9 w-full rounded-[8px] border border-input bg-background pr-3 pl-8 text-[13px] text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none"
+                />
+              </div>
+              <p className="mt-2 text-[12px] text-muted-foreground tabular-nums">
+                {filtered.length} {filtered.length === 1 ? "listing" : "listings"}
+              </p>
+            </div>
+
+            <div className="min-h-0 flex-1 divide-y divide-border overflow-y-auto">
+              {filtered.map((item) => {
+                const isSelected = selected?.id === item.id;
+                const overdue =
+                  item.status === "PENDING" && isWaitingOver24h(item.created_at);
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    aria-current={isSelected ? "true" : undefined}
+                    onClick={() => selectListing(item.id)}
+                    className={`flex h-[72px] w-full items-center gap-3 px-3 text-left transition-colors ${
+                      isSelected
+                        ? "bay-brackets bg-primary-soft/60"
+                        : "hover:bg-accent"
+                    }`}
+                  >
+                    <SubmissionThumb photo={item.photos[0]} />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="truncate text-[14px] font-semibold leading-5 text-foreground">
+                          {item.title ?? "Untitled listing"}
+                        </span>
+                        <span className="shrink-0 text-[12px] font-semibold text-foreground tabular-nums">
+                          {item.hourly_rate_paise === null
+                            ? "—"
+                            : `${formatMoney(item.hourly_rate_paise)}/hr`}
+                        </span>
+                      </div>
+                      <div className="truncate text-[12px] text-muted-foreground">
+                        {item.locality ?? "Locality not set"}
+                      </div>
+                      <div className="mt-1 flex items-center justify-between gap-2">
+                        <StatusBadge status={item.status} />
+                        <span
+                          className={`text-[12px] tabular-nums ${
+                            overdue
+                              ? "font-semibold text-warning"
+                              : "text-muted-foreground"
+                          }`}
+                        >
+                          {formatWaitDuration(item.created_at)}
+                        </span>
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* Middle Column: Detail (scrolls independently) */}
+          {selected && (
+            <div
+              className={`min-h-0 min-w-0 flex-1 space-y-4 overflow-y-auto bg-background p-4 sm:p-5 ${
+                mobileDetailOpen ? "block" : "hidden min-[900px]:block"
+              }`}
+            >
               <button
                 type="button"
-                onClick={() => {
-                  setStatusFilter("ALL");
-                  if (onExternalQueryChange) onExternalQueryChange("");
-                  else setLocalQuery("");
-                }}
-                className="inline-flex h-9 items-center rounded-[8px] border border-control-border bg-surface px-4 text-sm font-medium text-ink-900 hover:bg-ground"
+                onClick={() => setMobileDetailOpen(false)}
+                className="inline-flex h-9 items-center gap-1.5 rounded-[8px] border border-border bg-card px-3 text-[13px] font-medium text-foreground hover:bg-accent min-[900px]:hidden"
               >
-                Show all submissions
+                <ArrowLeft className="h-4 w-4" strokeWidth={1.75} />
+                Back to list
               </button>
-            ) : undefined
-          }
-        />
-      ) : (
-        <div className="ops-review-layout grid items-start gap-6 lg:grid-cols-[290px_minmax(0,1fr)] xl:grid-cols-[290px_minmax(0,1fr)_310px]">
-          {/* Queue selector (<1024px) + sticky scrollable list (>=1024px) */}
-          <div>
-            {/* Compact selector below 1024px */}
-            <div className="ops-submission-picker rounded-xl border border-line bg-surface p-3 lg:hidden">
-              <label
-                htmlFor="listing-selector"
-                className="mb-1.5 block text-[13px] font-medium text-ink-700"
-              >
-                Submission ({filtered.length})
-              </label>
-              <select
-                id="listing-selector"
-                value={selected?.id ?? ""}
-                onChange={(e) => selectListing(e.target.value)}
-                className="h-9 w-full rounded-[8px] border border-control-border bg-surface px-3 text-sm text-ink-900"
-              >
-                {filtered.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.title ?? "Untitled listing"} ·{" "}
-                    {item.locality ?? "No locality"}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {/* Sticky scrollable list at >=1024px */}
-            <div className="ops-submission-picker hidden overflow-hidden rounded-xl border border-line bg-surface lg:sticky lg:top-6 lg:flex lg:max-h-[calc(100vh-140px)] lg:flex-col">
-              <div className="shrink-0 border-b border-line px-4 py-3 text-[13px] font-medium text-ink-700">
-                Submissions ({filtered.length})
-              </div>
-              <div className="divide-y divide-line overflow-y-auto">
-                {filtered.map((item) => {
-                  const isSelected = selected?.id === item.id;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => selectListing(item.id)}
-                      className={`flex w-full items-start gap-3 px-4 py-3 text-left transition ${
-                        isSelected ? "bg-blue-50" : "hover:bg-ground"
-                      }`}
-                    >
-                      <SubmissionThumb photo={item.photos[0]} />
-                      <div className="min-w-0 flex-1">
-                        <div className="truncate text-[14px] font-semibold leading-[20px] text-ink-900">
-                          {item.title ?? "Untitled listing"}
-                        </div>
-                        <div className="truncate text-xs text-ink-500">
-                          {item.locality ?? "No locality"}
-                        </div>
-                        <div className="mt-1.5 flex items-center justify-between gap-2">
-                          <StatusBadge status={item.status} />
-                          <span className="text-xs text-ink-500 tabular-nums">
-                            {formatWaitDuration(item.created_at)}
-                          </span>
-                        </div>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-
-          {/* Middle Column: Evidence */}
-          {selected && (
-            <div className="min-w-0 space-y-4">
               {/* Summary header panel */}
               <section className="ops-evidence-panel rounded-xl border border-line bg-surface p-5">
                 <div className="flex flex-wrap items-start justify-between gap-4">
@@ -867,9 +993,15 @@ export function ReviewQueuePage({
             </div>
           )}
 
-          {/* Right Column: Decision Panel */}
+          {/* Right Column: Decision Panel (340px sticky rail on >=1280px, sticky bottom bar below) */}
           {selected && (
-            <aside className="ops-decision-panel sticky bottom-0 z-10 rounded-xl border border-line bg-surface p-5 space-y-4 lg:sticky lg:top-6 lg:bottom-auto">
+            <aside
+              className={`min-h-0 space-y-4 overflow-y-auto border-t border-border bg-card p-4 xl:border-t-0 xl:border-l xl:p-5 ${
+                mobileDetailOpen
+                  ? "sticky bottom-0 z-10 block xl:static"
+                  : "hidden min-[900px]:sticky min-[900px]:bottom-0 min-[900px]:z-10 min-[900px]:block min-[900px]:col-start-2 xl:static xl:col-start-auto"
+              }`}
+            >
               <div className="flex items-center justify-between gap-2 border-b border-line pb-3">
                 <h2 className="font-heading text-[17px] font-semibold leading-6 text-ink-900">
                   Review decision
