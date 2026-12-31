@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Activity, BadgeCheck, IndianRupee } from "lucide-react";
+import { PageHeader } from "../../components/shell/PageHeader";
 import { formatMoney } from "../../utils/format";
 
 interface DemoActivityEntry {
@@ -60,6 +61,7 @@ export function ActivityPage({
 
   return (
     <div className="space-y-5">
+      <PageHeader title="Activity" />
       {/* Explicit Demo Data banner */}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-border bg-warning-bg px-4 py-2.5 text-[13px] text-warning">
         <span className="font-medium">

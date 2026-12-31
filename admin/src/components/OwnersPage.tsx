@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import type { AdminListing, DemoReport } from "../types";
 import { EmptyState } from "./EmptyState";
+import { PageHeader } from "./shell/PageHeader";
 
 interface OwnerRow {
   owner_id: string;
@@ -60,23 +61,29 @@ export function OwnersPage({
 
   if (owners.length === 0) {
     return (
-      <EmptyState
-        variant="queue"
-        title="No owners with submitted listings yet."
-      />
+      <div className="space-y-4">
+        <PageHeader title="Owners" />
+        <EmptyState
+          variant="queue"
+          title="No owners with submitted listings yet."
+        />
+      </div>
     );
   }
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-[13px] text-muted-foreground">
-          Built from listings the admin console can already read.
-        </p>
-        <span className="text-[12px] text-muted-foreground tabular-nums">
-          {owners.length} {owners.length === 1 ? "owner" : "owners"}
-        </span>
-      </div>
+      <PageHeader
+        title="Owners"
+        toolbar={
+          <span className="text-[12px] text-muted-foreground tabular-nums">
+            {owners.length} {owners.length === 1 ? "owner" : "owners"}
+          </span>
+        }
+      />
+      <p className="text-[13px] text-muted-foreground">
+        Built from listings the admin console can already read.
+      </p>
 
       <div className="overflow-hidden rounded-[12px] border border-border bg-card">
         <div className="overflow-x-auto">

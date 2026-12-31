@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { CheckCircle2, Search } from "lucide-react";
 import type { DemoReport } from "../types";
 import { EmptyState } from "./EmptyState";
+import { PageHeader } from "./shell/PageHeader";
 import { StatusBadge } from "./StatusBadge";
 
 export function ReportsPage({
@@ -57,6 +58,7 @@ export function ReportsPage({
 
   return (
     <div className="flex w-full flex-col gap-4">
+      <PageHeader title="Reports" />
       {filtered.length === 0 && !query.trim() ? (
         <EmptyState variant="reports" title="No open reports." />
       ) : (

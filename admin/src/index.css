@@ -725,6 +725,15 @@ table .tabular-nums {
   background: var(--route);
 }
 
+/* Layout shell top offset for full-height workspaces (Review queue, Map) */
+.shell[data-layout="sidebar"] {
+  --shell-top: 0px;
+}
+
+.shell[data-layout="topbar"] {
+  --shell-top: 60px;
+}
+
 /* Signature visual motif: parking bay corner brackets (2px, primary).
    Use ONLY on the selected queue row and the bay fit preview. */
 :root[data-ui="admin"] .bay-brackets {

@@ -10,6 +10,7 @@ import {
 import { EmptyState } from "./EmptyState";
 import { SideDrawer } from "./FeedbackStates";
 import { NumberPlate } from "./NumberPlate";
+import { PageHeader } from "./shell/PageHeader";
 import { StatusBadge } from "./StatusBadge";
 
 type SortKey = "ref" | "listing" | "vehicle" | "amount" | "status";
@@ -129,54 +130,56 @@ export function BookingsPage({
 
   return (
     <div className="flex w-full flex-col gap-4">
-      {/* Single toolbar row: search, status filter, CSV export */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-1 flex-wrap items-center gap-2">
-          <div className="relative w-full sm:w-72">
-            <Search
-              className="pointer-events-none absolute top-1/2 left-2.5 h-4 w-4 -translate-y-1/2 text-muted-foreground"
-              strokeWidth={1.75}
-              aria-hidden="true"
-            />
-            <input
-              type="search"
-              value={query}
-              onChange={(e) => {
-                setQuery(e.target.value);
-                setPage(1);
-              }}
-              placeholder="Search ref, space, or vehicle..."
-              aria-label="Search bookings"
-              className="h-9 w-full rounded-[8px] border border-input bg-card pr-3 pl-8 text-[13px] text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none"
-            />
-          </div>
-
-          <select
-            aria-label="Filter bookings by status"
-            value={statusFilter}
+      <PageHeader
+        title="Bookings"
+        toolbar={
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            disabled={filtered.length === 0}
+            className="inline-flex h-9 items-center gap-1.5 rounded-[8px] border border-border bg-card px-3 text-[13px] font-medium text-foreground transition-colors hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <Download className="h-4 w-4" strokeWidth={1.75} />
+            Export CSV
+          </button>
+        }
+      />
+      {/* Filter row: search, status filter */}
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative w-full sm:w-72">
+          <Search
+            className="pointer-events-none absolute top-1/2 left-2.5 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+            strokeWidth={1.75}
+            aria-hidden="true"
+          />
+          <input
+            type="search"
+            value={query}
             onChange={(e) => {
-              setStatusFilter(e.target.value as BookingStatus | "ALL");
+              setQuery(e.target.value);
               setPage(1);
             }}
-            className="h-9 rounded-[8px] border border-input bg-card px-2.5 text-[13px] font-medium text-foreground focus:border-ring focus:outline-none"
-          >
-            {STATUS_OPTIONS.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
+            placeholder="Search ref, space, or vehicle..."
+            aria-label="Search bookings"
+            className="h-9 w-full rounded-[8px] border border-input bg-card pr-3 pl-8 text-[13px] text-foreground placeholder:text-muted-foreground focus:border-ring focus:outline-none"
+          />
         </div>
 
-        <button
-          type="button"
-          onClick={handleExportCsv}
-          disabled={filtered.length === 0}
-          className="inline-flex h-9 items-center gap-1.5 rounded-[8px] border border-border bg-card px-3 text-[13px] font-medium text-foreground transition-colors hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50"
+        <select
+          aria-label="Filter bookings by status"
+          value={statusFilter}
+          onChange={(e) => {
+            setStatusFilter(e.target.value as BookingStatus | "ALL");
+            setPage(1);
+          }}
+          className="h-9 rounded-[8px] border border-input bg-card px-2.5 text-[13px] font-medium text-foreground focus:border-ring focus:outline-none"
         >
-          <Download className="h-4 w-4" strokeWidth={1.75} />
-          Export CSV
-        </button>
+          {STATUS_OPTIONS.map((opt) => (
+            <option key={opt.value} value={opt.value}>
+              {opt.label}
+            </option>
+          ))}
+        </select>
       </div>
 
       {filtered.length === 0 ? (

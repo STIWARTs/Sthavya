@@ -7,6 +7,7 @@ import {
   groupListingsByPoint,
   type PinGroup,
 } from "./GoogleMapView";
+import { PageHeader } from "./shell/PageHeader";
 import { StatusBadge } from "./StatusBadge";
 
 const STATUS_OPTIONS: Array<{ value: ListingStatus | "ALL"; label: string }> = [
@@ -100,13 +101,14 @@ export function MapPage({
   }
 
   return (
-    <div className="flex w-full flex-col-reverse min-[900px]:h-[calc(100vh-56px)] min-[900px]:flex-row min-[900px]:overflow-hidden">
-      {/* Left Panel (360px): filters + scrollable listing list */}
+    <div className="flex w-full flex-col-reverse min-[900px]:h-[calc(100dvh-var(--shell-top,0px))] min-[900px]:flex-row min-[900px]:overflow-hidden">
+      {/* Left Panel (360px): title, filters, scrollable listing list */}
       <section
         aria-label="Map listings"
         className="flex min-h-0 w-full flex-col border-t border-border bg-card min-[900px]:w-[360px] min-[900px]:shrink-0 min-[900px]:border-t-0 min-[900px]:border-r"
       >
         <div className="shrink-0 space-y-2.5 border-b border-border p-3">
+          <PageHeader title="Map" />
           <div className="grid grid-cols-2 gap-2">
             <select
               aria-label="Filter map by locality"
